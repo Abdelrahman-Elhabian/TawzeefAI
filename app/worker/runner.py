@@ -233,7 +233,7 @@ def process_one_job(worker_id: str | None = None, *, allowed_types: tuple[str, .
         log.exception("worker job failed id=%s type=%s", job.id, job.job_type)
         with SessionLocal() as db:
             status = fail_job(db, job.id, wid, job.generation_token, err)
-        if status == "failed_permanent":
+        if status == "dead_letter":
             _escalate_permanent_failure(job, err)
     finally:
         stop_hb.set()

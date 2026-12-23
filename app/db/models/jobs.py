@@ -77,9 +77,12 @@ class QuestionBankItem(Base):
     __tablename__ = "question_bank"
     __table_args__ = (
         UniqueConstraint("job_id", "code", "version", name="uq_question_bank_job_code_version"),
-        CheckConstraint("kind IN ('primary', 'followup')", name="ck_question_bank_kind"),
         CheckConstraint(
-            "lifecycle IN ('draft', 'reviewed', 'approved', 'retired')",
+            "kind IN ('primary', 'followup', 'alternative', 'practical_check')",
+            name="ck_question_bank_kind",
+        ),
+        CheckConstraint(
+            "lifecycle IN ('draft', 'review', 'published', 'retired')",
             name="ck_question_bank_lifecycle",
         ),
         Index("ix_question_bank_job_skill_lifecycle", "job_id", "skill_key", "lifecycle"),
@@ -94,7 +97,7 @@ class QuestionBankItem(Base):
     skill_key: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     domain: Mapped[str] = mapped_column(String(100), nullable=False, default="general")
     level: Mapped[str] = mapped_column(String(32), nullable=False, default="mid")
-    difficulty: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    difficulty: Mapped[str] = mapped_column(String(32), nullable=False, default="medium")
     kind: Mapped[str] = mapped_column(String(32), nullable=False, default="primary")
     lifecycle: Mapped[str] = mapped_column(String(32), nullable=False, default="draft", index=True)
 

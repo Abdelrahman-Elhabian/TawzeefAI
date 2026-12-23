@@ -151,7 +151,7 @@ def fail_job(
     job.lease_expires_at = None
     job.updated_at = now
     if permanent or job.attempts >= job.max_attempts:
-        job.status = "failed_permanent"
+        job.status = "dead_letter"
     else:
         backoff = 10 * (2 ** max(0, job.attempts - 1))
         job.status = "queued"
