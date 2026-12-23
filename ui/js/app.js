@@ -5,10 +5,15 @@ import {
   restoreSession,
   signOut,
 } from "./auth.js";
+import { renderAdmin } from "./admin.js";
+import { renderAuditor } from "./auditor.js";
+import { renderBank } from "./bank.js";
 import { renderApplications, renderJobs } from "./candidate.js";
 import { element, showMessage, toast } from "./dom.js";
+import { renderHR } from "./hr.js";
 import { setLocale, t, toggleLocale } from "./i18n.js";
 import { renderInterview } from "./interview_voice.js";
+import { renderPolicy } from "./policy.js";
 
 const view = document.getElementById("app-view");
 const nav = document.getElementById("primary-nav");
@@ -30,10 +35,9 @@ function parseRoute() {
   if (decoded[0] === "interview" && decoded[1]) return { name: "interview", interviewId: decoded[1] };
   if (decoded[0] === "login") return { name: "login" };
   if (decoded[0] === "register") return { name: "register" };
-  if (decoded[0] === "batch2b" && decoded[1]) return { name: "placeholder", feature: decoded[1] };
-  if (["employee", "hr", "bank", "admin", "auditor"].includes(decoded[0])) {
-    return { name: "placeholder", feature: decoded[0] };
-  }
+  const legacyFeature = decoded[0] === "batch2b" ? decoded[1] : decoded[0];
+  if (legacyFeature === "employee" || legacyFeature === "policy") return { name: "policy" };
+  if (["hr", "bank", "admin", "auditor"].includes(legacyFeature)) return { name: legacyFeature };
   return { name: "not-found" };
 }
 
@@ -63,12 +67,6 @@ function anchor(label, hash, current) {
   return link;
 }
 
-function placeholderLink(label, feature, route) {
-  const link = anchor(label, `#/batch2b/${feature}`, route.name === "placeholder" && route.feature === feature);
-  link.append(element("span", { className: "status-pill", textContent: t("batch2b") }));
-  return link;
-}
-
 function updateNavigation(route) {
   const user = getUser();
   const links = [];
@@ -76,14 +74,15 @@ function updateNavigation(route) {
     links.push(anchor(t("navJobs"), "#/jobs", route.name === "jobs"));
     links.push(anchor(t("navApplications"), "#/applications", route.name === "applications"));
   } else if (user?.role === "employee") {
-    links.push(placeholderLink(t("navEmployee"), "employee", route));
+    links.push(anchor(t("navEmployee"), "#/policy", route.name === "policy"));
   } else if (user?.role === "hr") {
-    links.push(placeholderLink(t("navHr"), "hr", route));
-    links.push(placeholderLink(t("navBank"), "bank", route));
+    links.push(anchor(t("navEmployee"), "#/policy", route.name === "policy"));
+    links.push(anchor(t("navHr"), "#/hr", route.name === "hr"));
+    links.push(anchor(t("navBank"), "#/bank", route.name === "bank"));
   } else if (user?.role === "admin") {
-    links.push(placeholderLink(t("navAdmin"), "admin", route));
+    links.push(anchor(t("navAdmin"), "#/admin", route.name === "admin"));
   } else if (user?.role === "auditor") {
-    links.push(placeholderLink(t("navAdmin"), "auditor", route));
+    links.push(anchor(t("navAuditor"), "#/auditor", route.name === "auditor"));
   } else {
     links.push(anchor(t("navJobs"), "#/jobs", route.name === "jobs"));
   }
@@ -141,19 +140,10 @@ function homeView() {
   view.replaceChildren(content);
 }
 
-function placeholderView(route) {
-  const labels = {
-    employee: "navEmployee",
-    hr: "navHr",
-    bank: "navBank",
-    admin: "navAdmin",
-    auditor: "navAdmin",
-  };
-  const title = labels[route.feature] ? t(labels[route.feature]) : t("batch2b");
-  view.replaceChildren(element("section", { className: "card placeholder-card stack" }, [
-    element("p", { className: "eyebrow", textContent: t("batch2b") }),
-    element("h1", { textContent: title }),
-    element("p", { className: "muted", textContent: t("batch2b") }),
+function accessDeniedView() {
+  view.replaceChildren(element("section", { className: "card stack" }, [
+    element("h1", { textContent: t("accessDeniedTitle") }),
+    element("p", { className: "muted", textContent: t("accessDeniedCopy") }),
     element("a", { className: "button button-secondary", href: "#/", textContent: t("back") }),
   ]));
 }
@@ -187,22 +177,24 @@ async function renderRoute() {
     renderAuthView(view, { mode: "login", navigate });
     return;
   }
-  if (route.name === "placeholder") {
-    placeholderView(route);
-    return;
-  }
-  if (user.role !== "candidate") {
-    placeholderView({ name: "placeholder", feature: user.role === "employee" ? "employee" : user.role });
-    return;
-  }
-  if (route.name === "jobs") {
+  if (route.name === "policy" && ["employee", "hr"].includes(user.role)) {
+    renderPolicy(view);
+  } else if (route.name === "hr" && user.role === "hr") {
+    await renderHR(view);
+  } else if (route.name === "bank" && user.role === "hr") {
+    await renderBank(view);
+  } else if (route.name === "admin" && user.role === "admin") {
+    await renderAdmin(view);
+  } else if (route.name === "auditor" && user.role === "auditor") {
+    await renderAuditor(view);
+  } else if (user.role === "candidate" && route.name === "jobs") {
     await renderJobs(view, route, { navigate });
-  } else if (route.name === "applications") {
+  } else if (user.role === "candidate" && route.name === "applications") {
     await renderApplications(view, route, { navigate });
-  } else if (route.name === "interview") {
+  } else if (user.role === "candidate" && route.name === "interview") {
     await renderInterview(view, route.interviewId);
   } else {
-    placeholderView({ name: "placeholder", feature: "employee" });
+    accessDeniedView();
   }
 }
 
