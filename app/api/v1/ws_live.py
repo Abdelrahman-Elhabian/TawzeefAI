@@ -204,7 +204,7 @@ async def interview_live_ws(websocket: WebSocket, interview_id: uuid.UUID) -> No
             app = db.get(Application, interview.application_id)
             if app is not None:
                 glossary_terms = list(
-                    db.scalars(select(JobSkill.label).where(JobSkill.job_id == app.job_id)).all()
+                    db.scalars(select(JobSkill.label_en).where(JobSkill.job_id == app.job_id)).all()
                 )[:20]
             db.commit()
         # DB session closed immediately — zero open transaction across WS lifetime.

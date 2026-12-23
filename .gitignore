@@ -19,7 +19,7 @@ logs/
 *.log
 
 # Model weights (downloaded/verified out-of-band, never committed)
-models/
+/models/
 *.gguf
 *.bin
 *.onnx
