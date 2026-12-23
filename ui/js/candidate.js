@@ -82,8 +82,25 @@ function errorText(error) {
   return t("errorGeneric");
 }
 
-async function prepareMutation() {
-  return ensureCsrfToken();
+function bookingErrorText(error) {
+  const detail = error?.detail;
+  if (typeof detail === "string") {
+    if (detail.startsWith("application transition ") && detail.endsWith(" -> interview is not allowed")) {
+      return t("applicationInterviewPrerequisite");
+    }
+    return detail;
+  }
+  if (detail && typeof detail === "object") {
+    if (typeof detail.message === "string") return detail.message;
+    if (typeof detail.code === "string") return detail.code;
+  }
+  return errorText(error);
+}
+
+async function prepareMutation(feedback) {
+  const ready = await ensureCsrfToken();
+  if (!ready) showMessage(feedback, t("errorUnauthorized"), "warning");
+  return ready;
 }
 
 export async function renderJobs(root, route, { navigate }) {
@@ -162,7 +179,7 @@ export async function renderJobs(root, route, { navigate }) {
             applyError.append(element("a", { href: "#/register", textContent: t("register") }));
             return;
           }
-          if (!await prepareMutation()) return;
+          if (!await prepareMutation(applyError)) return;
           const created = await api("/v1/applications", {
             method: "POST",
             body: { job_id: job.job_id, consent_cv_processing: true, notice_version: "1.0" },
@@ -171,7 +188,11 @@ export async function renderJobs(root, route, { navigate }) {
           toast(t("applicationCreated"), "success");
           navigate(`#/applications/${encodeURIComponent(created.id)}`);
         } catch (error) {
-          showMessage(applyError, errorText(error), "error");
+          showMessage(
+            applyError,
+            error.code === "already_applied_to_job" ? t("applicationAlreadyApplied") : errorText(error),
+            "error",
+          );
         } finally {
           apply.disabled = false;
         }
@@ -293,7 +314,7 @@ function createCvPanel(application) {
     accept: ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     required: true,
   });
-  const upload = button("uploadCv");
+  const upload = button("uploadCv", "button", "submit");
   const uploadForm = element("form", { className: "form" }, [file.wrapper, message, upload]);
   uploadForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -305,7 +326,7 @@ function createCvPanel(application) {
     }
     upload.disabled = true;
     try {
-      if (!await prepareMutation()) return;
+      if (!await prepareMutation(message)) return;
       const formData = new FormData();
       formData.append("file", selected, selected.name);
       await api(`/v1/applications/${encodeURIComponent(application.id)}/cv`, {
@@ -315,7 +336,13 @@ function createCvPanel(application) {
       showMessage(message, t("uploadQueued"), "success");
     } catch (error) {
       const code = error.detail && typeof error.detail === "object" ? error.detail.code : error.code;
-      showMessage(message, t(CV_ERROR_KEYS[code] || "cvErrorUnknown"), "error");
+      const errorKey = CV_ERROR_KEYS[code];
+      const messageText = errorKey
+        ? t(errorKey)
+        : error.status === 422
+          ? t("cvErrorUnknown")
+          : errorText(error);
+      showMessage(message, messageText, "error");
     } finally {
       upload.disabled = false;
     }
@@ -350,7 +377,7 @@ function createCvPanel(application) {
     manualMessage.replaceChildren();
     manualSubmit.disabled = true;
     try {
-      if (!await prepareMutation()) return;
+      if (!await prepareMutation(manualMessage)) return;
       await api(`/v1/applications/${encodeURIComponent(application.id)}/cv/manual`, {
         method: "POST",
         body: {
@@ -395,7 +422,7 @@ function createSchedulingPanel(application, navigate) {
     element("option", { value: "text", textContent: t("textOnly") }),
   ]);
   const loadButton = button("loadSlots", "button button-secondary");
-  const bookButton = button("bookSlot");
+  const bookButton = button("bookSlot", "button", "submit");
   const select = element("select", { id: "slot-select", name: "slot_id", required: true });
   const bookingForm = element("form", { className: "form" }, [
     element("div", { className: "form-row" }, [
@@ -406,8 +433,8 @@ function createSchedulingPanel(application, navigate) {
       element("label", { for: select.id, textContent: t("scheduleTitle") }),
       select,
     ]),
-    message,
     bookButton,
+    message,
   ]);
   bookingForm.hidden = true;
 
@@ -440,7 +467,7 @@ function createSchedulingPanel(application, navigate) {
     message.replaceChildren();
     bookButton.disabled = true;
     try {
-      if (!await prepareMutation()) return;
+      if (!await prepareMutation(message)) return;
       const booked = await api(`/v1/slots/${encodeURIComponent(select.value)}/book`, {
         method: "POST",
         body: {
@@ -454,11 +481,11 @@ function createSchedulingPanel(application, navigate) {
       open.addEventListener("click", () => navigate(`#/interview/${encodeURIComponent(booked.interview_id)}`));
       message.append(open);
     } catch (error) {
-      if (error.status === 409) {
+      if (error?.status === 409 && error.code === "slot_unavailable") {
         showMessage(message, t("slotConflict"), "warning");
         await refreshSlots(true);
       } else {
-        showMessage(message, errorText(error), "error");
+        showMessage(message, error?.status === 409 ? bookingErrorText(error) : errorText(error), "error");
       }
     } finally {
       bookButton.disabled = false;

@@ -240,6 +240,90 @@ def test_asvs5_three_pilot_job_candidate_flows_and_job_bank_activation(postgres_
     assert idor.json()["detail"] == "application_not_found"
 
 
+def test_completed_interview_enqueues_report_build(postgres_session):
+    from app.db.models.applications import Application
+    from app.db.models.identity import User
+    from app.db.models.interviews import Interview
+    from app.db.models.jobs import QuestionBankItem
+    from app.db.models.ops import JobQueueItem
+    from app.interview.service import confirm_candidate_turn
+    from app.security.passwords import hash_password
+    from tests.pilot_helpers import seed_pilot_jobs
+
+    seed_pilot_jobs(postgres_session)
+    candidate = User(
+        email="report-queue-candidate@example.com",
+        full_name="Synthetic Report Queue Candidate",
+        hashed_password=hash_password("CandidatePass123!"),
+        role="candidate",
+    )
+    postgres_session.add(candidate)
+    postgres_session.flush()
+
+    application = Application(
+        candidate_id=candidate.id,
+        job_id="data_analyst",
+        status="interview",
+    )
+    postgres_session.add(application)
+    postgres_session.flush()
+
+    primary = postgres_session.scalar(
+        select(QuestionBankItem)
+        .where(QuestionBankItem.job_id == "data_analyst", QuestionBankItem.kind == "primary")
+        .order_by(QuestionBankItem.code)
+        .limit(1)
+    )
+    assert primary is not None
+    answer = " ".join(
+        keyword
+        for anchor in primary.rubric_anchors_json
+        for keyword in anchor["keywords"]
+    )
+    assert answer
+
+    interview = Interview(
+        application_id=application.id,
+        status="in_progress",
+        mode="text",
+        preferred_lang="en",
+        question_plan_json=[
+            {
+                "primary_id": str(primary.id),
+                "skill_key": primary.skill_key,
+                "followups_asked": 0,
+            }
+        ],
+    )
+    postgres_session.add(interview)
+    postgres_session.flush()
+
+    result = confirm_candidate_turn(
+        postgres_session,
+        interview=interview,
+        actor=candidate,
+        turn_seq=1,
+        confirmed_text=answer,
+        modality="text",
+        lang_detected="en",
+        idempotency_key="completed-interview-report-queue",
+        request_hash="synthetic-report-queue-request",
+    )
+
+    assert result["completed"] is True
+    assert interview.status == "completed"
+    assert application.status == "interviewed"
+    report_job = postgres_session.scalar(
+        select(JobQueueItem).where(
+            JobQueueItem.job_type == "build_report",
+            JobQueueItem.payload["interview_id"].as_string() == str(interview.id),
+        )
+    )
+    assert report_job is not None
+    assert report_job.status == "queued"
+    assert report_job.payload["reason"] == "interview_completed"
+
+
 def test_asvs5_postgres_append_only_and_system_decision_triggers(postgres_session):
     from app.db.models.applications import StatusHistory
     from app.db.models.ops import AuditLog, DeletionLedger

@@ -7,6 +7,7 @@ A candidate can NEVER retrieve `hr_internal` policy docs or `interview_bank` rub
 from __future__ import annotations
 
 import math
+import uuid
 from dataclasses import dataclass, field
 
 from sqlalchemy import func, select
@@ -29,7 +30,7 @@ DOC_MIN = 0.34
 
 @dataclass
 class Hit:
-    chunk_id: int
+    chunk_id: uuid.UUID
     doc_name: str
     doc_type: str
     audience: str
@@ -118,10 +119,10 @@ def retrieve_scoped(
         lex_rows = db.execute(lex_stmt.order_by(func.ts_rank_cd(KnowledgeChunk.content_tsv, tsq).desc()).limit(TOP_LEXICAL)).all()
 
     # Fetch any lexical-only chunks missed by vector top-10
-    chunks_by_id: dict[int, tuple[KnowledgeChunk, int, float]] = {
+    chunks_by_id: dict[uuid.UUID, tuple[KnowledgeChunk, int, float]] = {
         row[0].id: (row[0], int(row[1]), float(row[2] or 0.0)) for row in vec_rows
     }
-    missing_ids = [int(r[0]) for r in lex_rows if int(r[0]) not in chunks_by_id]
+    missing_ids = [r[0] for r in lex_rows if r[0] not in chunks_by_id]
     if missing_ids:
         extra_rows = db.execute(
             select(KnowledgeChunk, KnowledgeDocument.version, (1.0 - KnowledgeChunk.embedding.cosine_distance(q_vec)))
@@ -140,13 +141,13 @@ def retrieve_scoped(
         return []
 
     # RRF fusion (k=60)
-    rrf: dict[int, float] = {}
+    rrf: dict[uuid.UUID, float] = {}
     for rank, row in enumerate(vec_rows):
         cid = row[0].id
         rrf[cid] = rrf.get(cid, 0.0) + 1.0 / (RRF_K + rank + 1)
-    lex_rank_map: dict[int, int] = {}
+    lex_rank_map: dict[uuid.UUID, int] = {}
     for rank, row in enumerate(lex_rows):
-        cid = int(row[0])
+        cid = row[0]
         lex_rank_map[cid] = rank + 1
         rrf[cid] = rrf.get(cid, 0.0) + 1.0 / (RRF_K + rank + 1)
 

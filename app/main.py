@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.v1 import admin, applications, auditor, auth, bank, health, hr, interviews, jobs, rag, scheduling, ws_live
@@ -79,6 +79,13 @@ def create_app() -> FastAPI:
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         if request.url.path.startswith("/v1/"):
             response.headers["Cache-Control"] = "no-store"
+        elif (
+            request.url.path == "/"
+            or request.url.path == "/favicon.ico"
+            or request.url.path == "/favicon.svg"
+            or request.url.path.startswith(("/js/", "/css/"))
+        ):
+            response.headers["Cache-Control"] = "no-cache"
         return response
 
     @app.exception_handler(HTTPException)
@@ -133,6 +140,10 @@ def create_app() -> FastAPI:
     # Safe static UI mount (falls back cleanly when ui/ is absent).
     ui_dir: Path = Path(__file__).resolve().parent.parent / "ui"
     if ui_dir.is_dir():
+        @app.get("/favicon.ico", include_in_schema=False)
+        def favicon():
+            return RedirectResponse("/favicon.svg", status_code=307)
+
         app.mount("/", StaticFiles(directory=str(ui_dir), html=True), name="ui")
     else:
 

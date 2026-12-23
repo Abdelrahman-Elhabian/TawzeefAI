@@ -36,6 +36,7 @@ from app.notifications.service import enqueue_notification
 from app.rag.answer import answer_scoped_question
 from app.schemas.contracts import SkillEvidenceExtraction
 from app.security.audit import log_event
+from app.worker.queue import enqueue_job
 
 
 def _question_public_payload(q: QuestionBankItem, *, is_followup: bool = False, step_index: int = 0, total_steps: int = 4) -> dict:
@@ -303,6 +304,13 @@ def confirm_candidate_turn(
                 )
         else:
             next_prompt = get_current_prompt(db, interview)
+
+    if completed:
+        enqueue_job(
+            db,
+            "build_report",
+            {"interview_id": str(interview.id), "reason": "interview_completed"},
+        )
 
     interview.version += 1
     log_event(

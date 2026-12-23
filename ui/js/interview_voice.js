@@ -32,12 +32,27 @@ let audioMode = "text";
 let activeView = null;
 let blurHandler = null;
 
+function conflictErrorText(error) {
+  const detail = error?.detail;
+  if (typeof detail === "string") {
+    if (detail.startsWith("application transition ") && detail.endsWith(" -> interview is not allowed")) {
+      return t("applicationInterviewPrerequisite");
+    }
+    return detail;
+  }
+  if (detail && typeof detail === "object") {
+    if (typeof detail.message === "string") return detail.message;
+    if (typeof detail.code === "string") return detail.code;
+  }
+  return t("errorConflict");
+}
+
 function requestError(error) {
   if (error.code === "csrf_token_unavailable") return t("errorUnauthorized");
   if (error.status === 401) return t("errorUnauthorized");
   if (error.status === 403) return t("errorForbidden");
   if (error.status === 404) return t("errorNotFound");
-  if (error.status === 409) return t("errorConflict");
+  if (error.status === 409) return conflictErrorText(error);
   if (error.status === 413) return t("errorUploadTooLarge");
   if (error.status === 422) return t("errorInvalidRequest");
   if (error.status === 429) {
@@ -47,6 +62,12 @@ function requestError(error) {
 
   if (error instanceof TypeError || error.name === "TypeError") return t("errorNetwork");
   return t("errorGeneric");
+}
+
+async function ensureInterviewCsrf(feedback) {
+  const ready = await ensureCsrfToken();
+  if (!ready) showMessage(feedback, t("errorUnauthorized"), "warning");
+  return ready;
 }
 
 function questionText(prompt, language) {
@@ -527,7 +548,7 @@ function buildChecklist(root, state) {
         showMessage(feedback, t("consentPlease"), "warning");
         return;
       }
-      if (!await ensureCsrfToken()) return;
+      if (!await ensureInterviewCsrf(feedback)) return;
       await api(`/v1/interviews/${encodeURIComponent(activeView.interviewId)}/consent`, {
         method: "POST",
         body: { consent_type: "interview_voice", notice_version: "v1.0", granted: true },
@@ -560,7 +581,7 @@ function buildChecklist(root, state) {
     }
     textMode.disabled = true;
     try {
-      if (!await ensureCsrfToken()) return;
+      if (!await ensureInterviewCsrf(feedback)) return;
       await api(`/v1/interviews/${encodeURIComponent(activeView.interviewId)}/consent`, {
         method: "POST",
         body: { consent_type: "interview_text", notice_version: "v1.0", granted: true },
@@ -578,7 +599,7 @@ function buildChecklist(root, state) {
   start.addEventListener("click", async () => {
     start.disabled = true;
     try {
-      if (!await ensureCsrfToken()) return;
+      if (!await ensureInterviewCsrf(feedback)) return;
       await api(`/v1/interviews/${encodeURIComponent(activeView.interviewId)}/start`, { method: "POST" });
       const current = await api(`/v1/interviews/${encodeURIComponent(activeView.interviewId)}`);
       activeView.state = current;
@@ -859,7 +880,7 @@ function installStudioHandlers(state, interviewId) {
     const submit = questionForm.querySelector("button");
     submit.disabled = true;
     try {
-      if (!await ensureCsrfToken()) return;
+      if (!await ensureInterviewCsrf(errors)) return;
       if (activeView.state.status !== "paused") {
         await api(`/v1/interviews/${encodeURIComponent(interviewId)}/pause`, {
           method: "POST",
@@ -883,7 +904,7 @@ function installStudioHandlers(state, interviewId) {
   resumeButton.addEventListener("click", async () => {
     resumeButton.disabled = true;
     try {
-      if (!await ensureCsrfToken()) return;
+      if (!await ensureInterviewCsrf(errors)) return;
       await api(`/v1/interviews/${encodeURIComponent(interviewId)}/resume`, { method: "POST" });
       const fresh = await api(`/v1/interviews/${encodeURIComponent(interviewId)}`);
       activeView.state = fresh;
@@ -910,7 +931,7 @@ function installStudioHandlers(state, interviewId) {
   withdraw?.addEventListener("click", async () => {
     if (!window.confirm(t("withdraw"))) return;
     try {
-      if (!await ensureCsrfToken()) return;
+      if (!await ensureInterviewCsrf(errors)) return;
       await api(`/v1/interviews/${encodeURIComponent(interviewId)}/withdraw`, {
         method: "POST",
         body: { reason: "candidate_requested_withdrawal" },
@@ -956,7 +977,7 @@ async function confirmDraft(interviewId) {
   const submit = activeView.root.querySelector("#draft-panel button");
   submit.disabled = true;
   try {
-    if (!await ensureCsrfToken()) return;
+    if (!await ensureInterviewCsrf(feedback)) return;
     const result = await api(`/v1/interviews/${encodeURIComponent(interviewId)}/turns/confirm`, {
       method: "POST",
       body: {
@@ -986,7 +1007,7 @@ async function confirmDraft(interviewId) {
 
 async function reconnectVoice(interviewId, feedback) {
   try {
-    if (!await ensureCsrfToken()) return;
+    if (!await ensureInterviewCsrf(feedback)) return;
     await api(`/v1/interviews/${encodeURIComponent(interviewId)}/resume`, { method: "POST" });
     const state = await api(`/v1/interviews/${encodeURIComponent(interviewId)}`);
     activeView.state = state;
@@ -1045,7 +1066,7 @@ async function openRebookPicker(interviewId) {
     const submit = form.querySelector("button");
     submit.disabled = true;
     try {
-      if (!await ensureCsrfToken()) return;
+      if (!await ensureInterviewCsrf(feedback)) return;
       const result = await api(`/v1/interviews/${encodeURIComponent(interviewId)}/rebook`, {
         method: "POST",
         body: {
@@ -1058,7 +1079,7 @@ async function openRebookPicker(interviewId) {
       modal.close();
       window.location.hash = `#/interview/${encodeURIComponent(result.interview_id)}`;
     } catch (error) {
-      if (error.status === 409) {
+      if (error?.status === 409 && error.code === "slot_unavailable") {
         showMessage(feedback, t("slotConflict"), "warning");
         try {
           await loadSlots();
@@ -1076,6 +1097,7 @@ async function openRebookPicker(interviewId) {
 
 function renderTerminal(root, state, interviewId) {
   if (state.status === "in_progress" && !state.completed) return;
+  const feedback = element("div", { "aria-live": "polite", "aria-atomic": "true" });
   const actions = element("div", { className: "card-actions" }, [
     button("rebook", "button button-secondary"),
     button("withdraw", "button button-danger"),
@@ -1085,6 +1107,7 @@ function renderTerminal(root, state, interviewId) {
     element("h1", { textContent: state.completed ? t("interviewComplete") : t(STATUS_LABELS[state.status] || "interviewStatus") }),
     element("span", { className: "status-pill", textContent: t(STATUS_LABELS[state.status] || "interviewStatus") }),
     actions,
+    feedback,
   ]);
   root.replaceChildren(card);
   const buttons = actions.querySelectorAll("button");
@@ -1092,14 +1115,14 @@ function renderTerminal(root, state, interviewId) {
   buttons[1].addEventListener("click", async () => {
     if (!window.confirm(t("withdraw"))) return;
     try {
-      if (!await ensureCsrfToken()) return;
+      if (!await ensureInterviewCsrf(feedback)) return;
       await api(`/v1/interviews/${encodeURIComponent(interviewId)}/withdraw`, {
         method: "POST",
         body: { reason: "candidate_requested_withdrawal" },
       });
       toast(t("applicationStatusWithdrawn"), "success");
     } catch (error) {
-      showMessage(root, requestError(error), "error");
+      showMessage(feedback, requestError(error), "error");
     }
   });
 }
@@ -1124,7 +1147,7 @@ function renderRecovery(root, state, interviewId) {
   withdraw.addEventListener("click", async () => {
     if (!window.confirm(t("withdraw"))) return;
     try {
-      if (!await ensureCsrfToken()) return;
+      if (!await ensureInterviewCsrf(feedback)) return;
       await api(`/v1/interviews/${encodeURIComponent(interviewId)}/withdraw`, {
         method: "POST",
         body: { reason: "candidate_requested_withdrawal" },

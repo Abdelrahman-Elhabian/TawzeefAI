@@ -99,7 +99,11 @@ function updateNavigation(route) {
     logout.addEventListener("click", async () => {
       logout.disabled = true;
       try {
-        await signOut();
+        const signedOut = await signOut();
+        if (!signedOut) {
+          statusMessage(t("errorUnauthorized"), "warning");
+          return;
+        }
         toast(t("logout"), "success");
         navigate("#/login");
       } catch {

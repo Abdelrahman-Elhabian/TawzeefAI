@@ -36,7 +36,6 @@ def current_ram_gb() -> float:
 def _handle_screen_cv(job: JobQueueItem) -> None:
     """Isolated CV extract -> local rule parse -> 3-pass mask -> vault PII -> 6-agent screen (NO DB lock during AI!)."""
     app_id = uuid.UUID(job.payload["application_id"])
-    vault = get_vault()
 
     # Step A: Short DB read for metadata + duplicate check
     with SessionLocal() as db:
@@ -68,10 +67,11 @@ def _handle_screen_cv(job: JobQueueItem) -> None:
                 .first()
                 is not None
             )
-            raw_bytes = vault.get_bytes(blob_ref, aad=f"cv:{app_id}".encode())
     # DB session closed!
 
     if blob_ref is not None:
+        vault = get_vault()
+        raw_bytes = vault.get_bytes(blob_ref, aad=f"cv:{app_id}".encode())
         # Step B: Heavy isolated extraction & local rule-first parsing/masking (NO DB transaction held!)
         extracted = extract_text(filename, raw_bytes, isolated=True)
         # Pre-mask raw text before anything else touches it — raw PII NEVER leaves host!
