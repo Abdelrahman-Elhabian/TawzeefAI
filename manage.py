@@ -22,6 +22,7 @@ import argparse
 import json
 import subprocess
 import sys
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -91,6 +92,98 @@ def _cmd_migrate_check(_args: argparse.Namespace) -> int:
     return 0 if has_vector and version else 1
 
 
+def _seed_pilot_question_bank(db, job_id: str, bank: dict, approver_id: uuid.UUID) -> tuple[int, bool, list[str]]:
+    from sqlalchemy import select
+
+    from app.db.models.jobs import Job, JobSkill, QuestionBankItem
+    from app.domain.question_bank import BankCandidateQuestion, validate_job_bank_coverage
+
+    if bank.get("job_id") != job_id:
+        raise ValueError(f"question bank job_id does not match seeded job '{job_id}'")
+    rows = bank.get("questions")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError(f"question bank for '{job_id}' is empty or invalid")
+
+    existing = db.scalars(select(QuestionBankItem).where(QuestionBankItem.job_id == job_id)).all()
+    existing_by_key = {(item.code, item.version): item for item in existing}
+    question_ids: dict[str, uuid.UUID] = {}
+    question_versions: dict[str, int] = {}
+    for item in existing:
+        if item.version > question_versions.get(item.code, 0):
+            question_ids[item.code] = item.id
+            question_versions[item.code] = item.version
+
+    for row in rows:
+        code = row["code"]
+        version = int(row.get("version", 1))
+        existing_item = existing_by_key.get((code, version))
+        question_ids[code] = existing_item.id if existing_item is not None else uuid.uuid4()
+
+    now = datetime.now(UTC)
+    new_items = []
+    for row in rows:
+        version = int(row.get("version", 1))
+        if (row["code"], version) in existing_by_key:
+            continue
+        parent_code = row.get("parent_code")
+        if parent_code and parent_code not in question_ids:
+            raise ValueError(f"question '{row['code']}' references unknown parent '{parent_code}'")
+        published = row.get("lifecycle", "draft") == "published"
+        new_items.append(
+            QuestionBankItem(
+                id=question_ids[row["code"]],
+                job_id=job_id,
+                code=row["code"],
+                version=version,
+                skill_key=row["skill_key"],
+                domain=row.get("domain", "general"),
+                level=row.get("level", "mid"),
+                difficulty=row["difficulty"],
+                kind=row["kind"],
+                lifecycle=row.get("lifecycle", "draft"),
+                text_en=row["text_en"],
+                text_ar=row["text_ar"],
+                rubric_anchors_json=row.get("rubric_anchors", []),
+                parent_question_id=question_ids.get(parent_code) if parent_code else None,
+                missing_anchor_key=row.get("missing_anchor_key"),
+                approved_by=approver_id if published else None,
+                effective_from=now if published else None,
+            )
+        )
+
+    db.add_all(new_items)
+    db.flush()
+
+    required_skills = list(
+        db.scalars(
+            select(JobSkill.skill_key)
+            .where(JobSkill.job_id == job_id)
+            .order_by(JobSkill.sort_order)
+        ).all()
+    )
+    items = db.scalars(select(QuestionBankItem).where(QuestionBankItem.job_id == job_id)).all()
+    coverage_ok, errors = validate_job_bank_coverage(
+        required_skills,
+        [
+            BankCandidateQuestion(
+                id=str(item.id),
+                code=item.code,
+                skill_key=item.skill_key,
+                kind=item.kind,
+                lifecycle=item.lifecycle,
+                version=item.version,
+                difficulty=item.difficulty,
+                missing_anchor_key=item.missing_anchor_key,
+                anchor_keys=tuple(anchor["key"] for anchor in (item.rubric_anchors_json or [])),
+                parent_question_id=str(item.parent_question_id) if item.parent_question_id else None,
+            )
+            for item in items
+        ],
+        min_primary_per_skill=db.get(Job, job_id).min_skill_coverage,
+    )
+    return len(new_items), coverage_ok, errors
+
+
 def _cmd_seed(_args: argparse.Namespace) -> int:
     from sqlalchemy import select
 
@@ -99,11 +192,13 @@ def _cmd_seed(_args: argparse.Namespace) -> int:
     from app.db.models.jobs import Job, JobSkill
     from app.db.session import SessionLocal
     from app.rag.corpus import index_all_knowledge
+    from app.security.audit import log_event
     from app.security.passwords import hash_password
 
     cfg = get_settings()
     pilot_dir = PROJECT_ROOT / "data" / "pilot_jobs"
     seeded_jobs: list[str] = []
+    pilot_banks: dict[str, dict] = {}
 
     with SessionLocal() as db:
         if pilot_dir.is_dir():
@@ -115,6 +210,12 @@ def _cmd_seed(_args: argparse.Namespace) -> int:
                 faq_path = job_dir / "public_faq.json"
                 public_faq = json.loads(faq_path.read_text(encoding="utf-8")) if faq_path.is_file() else []
                 jid = spec["job_id"]
+                bank_path = job_dir / "question_bank.json"
+                if bank_path.is_file():
+                    bank = json.loads(bank_path.read_text(encoding="utf-8"))
+                    if bank.get("job_id") != jid:
+                        raise ValueError(f"question bank job_id does not match pilot job '{jid}'")
+                    pilot_banks[jid] = bank
                 job = db.get(Job, jid)
                 if job is None:
                     job = Job(
@@ -154,8 +255,12 @@ def _cmd_seed(_args: argparse.Namespace) -> int:
                         )
                 seeded_jobs.append(jid)
 
+        db.flush()
+
         # Strictly gate demo user seeding to APP_ENV=dev!
         demo_users_created: list[str] = []
+        demo_users_existing = 0
+        hr_user = None
         if cfg.app_env == "dev":
             demo_accounts = [
                 ("admin@tawzeef.local", "Dev Admin", "admin"),
@@ -177,7 +282,11 @@ def _cmd_seed(_args: argparse.Namespace) -> int:
                     db.add(user)
                     db.flush()
                     demo_users_created.append(email)
+                else:
+                    demo_users_existing += 1
                 if role == "hr":
+                    if user.role != "hr" or not user.is_active:
+                        raise RuntimeError("The configured dev HR seed account must be active with the hr role.")
                     hr_user = user
             if hr_user is not None:
                 for jid in seeded_jobs:
@@ -186,11 +295,96 @@ def _cmd_seed(_args: argparse.Namespace) -> int:
         else:
             print(f"APP_ENV={cfg.app_env}: skipping demo accounts (allowed strictly in APP_ENV=dev).")
 
+        job_activation = []
+        activation_failed = False
+        if cfg.app_env == "dev":
+            if hr_user is None:
+                raise RuntimeError("Dev pilot-job seeding requires an active HR seed account.")
+            for jid in seeded_jobs:
+                job = db.get(Job, jid)
+                bank = pilot_banks.get(jid)
+                if job is None:
+                    raise RuntimeError(f"Seeded pilot job '{jid}' could not be loaded.")
+                if bank is None:
+                    coverage_ok, coverage_errors = False, ["question_bank.json is missing"]
+                    bank_items_added = 0
+                else:
+                    bank_items_added, coverage_ok, coverage_errors = _seed_pilot_question_bank(
+                        db,
+                        jid,
+                        bank,
+                        hr_user.id,
+                    )
+
+                if bank_items_added:
+                    log_event(
+                        db,
+                        action="pilot_question_bank_seeded",
+                        entity="question_bank",
+                        entity_id=jid,
+                        actor_role="system",
+                        details={"items_added": bank_items_added},
+                        commit=False,
+                    )
+                    db.flush()
+
+                old_status = job.status
+                if coverage_ok and job.status == "draft":
+                    job.status = "active"
+                elif not coverage_ok and job.status == "active":
+                    job.status = "draft"
+                if job.status != old_status:
+                    log_event(
+                        db,
+                        action="job_status_updated",
+                        entity="job",
+                        entity_id=jid,
+                        actor_role="system",
+                        details={"status": job.status, "source": "validated_pilot_seed"},
+                        commit=False,
+                    )
+                    db.flush()
+
+                activation_failed = activation_failed or not coverage_ok
+                job_activation.append(
+                    {
+                        "job_id": jid,
+                        "status": job.status,
+                        "visible": job.status == "active" and job.tier == "pilot",
+                        "coverage_valid": coverage_ok,
+                        "coverage_errors": coverage_errors,
+                        "bank_items_added": bank_items_added,
+                    }
+                )
+        else:
+            for jid in seeded_jobs:
+                job = db.get(Job, jid)
+                job_activation.append(
+                    {
+                        "job_id": jid,
+                        "status": job.status,
+                        "visible": job.status == "active" and job.tier == "pilot",
+                        "coverage_valid": None,
+                        "reason": "publishing pilot question banks is restricted to APP_ENV=dev seeding",
+                    }
+                )
+
         db.commit()
         rag_counts = index_all_knowledge(db)
 
-    print(json.dumps({"seeded_jobs": seeded_jobs, "demo_users_created": demo_users_created, "rag": rag_counts}, indent=2))
-    return 0
+    print(
+        json.dumps(
+            {
+                "seeded_jobs": seeded_jobs,
+                "job_activation": job_activation,
+                "demo_users_created": demo_users_created,
+                "demo_users_existing": demo_users_existing,
+                "rag": rag_counts,
+            },
+            indent=2,
+        )
+    )
+    return 1 if activation_failed else 0
 
 
 def _cmd_audit_checkpoint(_args: argparse.Namespace) -> int:

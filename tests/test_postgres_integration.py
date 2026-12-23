@@ -337,3 +337,62 @@ def test_asvs5_worker_lease_fencing_and_constraint_safe_failures(postgres_sessio
         "synthetic transient failure",
     )
     assert retry_status == "queued"
+
+
+@pytest.mark.parametrize("job_id", ("data_analyst", "backend_developer", "marketing_specialist"))
+def test_pilot_seed_imports_published_bank_idempotently_and_checks_coverage(postgres_session, job_id):
+    from app.db.models.identity import User
+    from app.db.models.jobs import Job, JobSkill, QuestionBankItem
+    from manage import _seed_pilot_question_bank
+    from tests.pilot_helpers import load_pilot_job
+
+    spec, bank, faq = load_pilot_job(job_id)
+    hr_user = User(
+        email=f"seed-{job_id}@example.invalid",
+        full_name="Synthetic Seed HR",
+        hashed_password="unused-test-hash",
+        role="hr",
+    )
+    job = Job(
+        job_id=job_id,
+        title=spec["title"],
+        title_ar=spec["title_ar"],
+        tier="pilot",
+        status="draft",
+        version=spec.get("version", 1),
+        min_skill_coverage=spec["min_skill_coverage"],
+        spec=spec,
+        public_faq=faq,
+    )
+    postgres_session.add_all([hr_user, job])
+    postgres_session.flush()
+    for order, skill in enumerate(spec["interview_skills"]):
+        postgres_session.add(
+            JobSkill(
+                job_id=job_id,
+                skill_key=skill["skill_key"],
+                label_en=skill["label_en"],
+                label_ar=skill["label_ar"],
+                weight=skill["weight"],
+                sort_order=order,
+            )
+        )
+    postgres_session.flush()
+
+    added, covered, errors = _seed_pilot_question_bank(postgres_session, job_id, bank, hr_user.id)
+    assert added == len(bank["questions"])
+    assert covered, errors
+
+    added_again, covered_again, errors_again = _seed_pilot_question_bank(
+        postgres_session,
+        job_id,
+        bank,
+        hr_user.id,
+    )
+    assert added_again == 0
+    assert covered_again, errors_again
+    seeded_items = postgres_session.scalars(
+        select(QuestionBankItem).where(QuestionBankItem.job_id == job_id)
+    ).all()
+    assert len(seeded_items) == len(bank["questions"])
+    assert all(item.approved_by == hr_user.id and item.effective_from is not None for item in seeded_items)

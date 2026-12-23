@@ -43,6 +43,8 @@ To seed the three pilot jobs, set `APP_ENV=dev` and run:
 docker compose exec api python manage.py seed
 ```
 
+In development, this seeds the bundled question banks with the dev HR seed account as approver and activates only jobs that pass the published-primary coverage check. Outside development, newly seeded jobs remain drafts for HR review and activation.
+
 Demo accounts are only created when `APP_ENV=dev`. Change `SEED_PASSWORD` before using them. Do not use demo credentials in production.
 
 ## Running Python services on the host
