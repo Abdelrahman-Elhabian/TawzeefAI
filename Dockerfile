@@ -24,6 +24,7 @@ RUN pip install --no-cache-dir -r /app/requirements.txt
 
 COPY --chown=tawzeef:tawzeef alembic.ini manage.py /app/
 COPY --chown=tawzeef:tawzeef app /app/app
+COPY --chown=tawzeef:tawzeef ui ./ui
 COPY --chown=tawzeef:tawzeef data /app/data
 COPY --chown=tawzeef:tawzeef evaluation /app/evaluation
 

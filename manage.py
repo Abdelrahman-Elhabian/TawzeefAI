@@ -55,7 +55,27 @@ def _cmd_init(_args: argparse.Namespace) -> int:
     rc = subprocess.call(["alembic", "upgrade", "head"], cwd=str(PROJECT_ROOT))
     if rc != 0:
         return rc
+    _apply_database_roles()
     return _cmd_migrate_check(_args)
+
+
+def _apply_database_roles() -> None:
+    import psycopg
+
+    from app.db.session import get_engine
+
+    sql = (PROJECT_ROOT / "app" / "db" / "roles_init.sql").read_text(encoding="utf-8")
+    engine = get_engine()
+    connection = engine.raw_connection()
+    try:
+        with psycopg.ClientCursor(connection.driver_connection) as cursor:
+            cursor.execute(sql)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 def _cmd_migrate_check(_args: argparse.Namespace) -> int:

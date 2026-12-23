@@ -1,5 +1,6 @@
 -- Least-privilege PostgreSQL roles for TawzeefAI v1.0
--- Run once as a PostgreSQL superuser during provisioning, replacing passwords from a secret manager.
+-- Provision roles as a PostgreSQL superuser. manage.py init re-applies permissions after migrations,
+-- so its database user must be able to grant/revoke these roles on the migrated tables.
 
 DO $$
 BEGIN
@@ -28,29 +29,100 @@ ALTER DEFAULT PRIVILEGES FOR ROLE migrator_role IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO app_role, worker_role;
 
 -- Tight table-specific restrictions (apply after Alembic upgrade head):
--- 1. Audit log is strictly append-only for app_role & worker_role; read-only for auditor_role
-REVOKE UPDATE, DELETE, TRUNCATE ON TABLE audit_log FROM app_role, worker_role, auditor_role;
-GRANT SELECT, INSERT ON TABLE audit_log TO app_role, worker_role;
-GRANT SELECT ON TABLE audit_log TO auditor_role;
-GRANT SELECT ON TABLE audit_checkpoints TO auditor_role;
-GRANT SELECT, INSERT ON TABLE audit_checkpoints TO worker_role, app_role;
+DO $$
+BEGIN
+    -- Re-run after migrations so the auditor restriction includes newly created tables.
+    EXECUTE 'REVOKE ALL ON ALL TABLES IN SCHEMA public FROM auditor_role';
 
--- 2. Worker cannot read raw identity vault links or HR decision endpoints/overrides directly
-REVOKE ALL ON TABLE identity_links FROM worker_role;
-REVOKE ALL ON TABLE sessions FROM worker_role;
-REVOKE ALL ON TABLE totp_recovery_codes FROM worker_role;
-REVOKE INSERT, UPDATE, DELETE ON TABLE interview_report_overrides FROM worker_role;
-GRANT SELECT, INSERT, UPDATE ON TABLE job_queue, candidate_profiles, cv_scores, agent_runs,
-    interview_evidence, interview_reports, tts_cache_entries, knowledge_chunks, knowledge_documents,
-    notifications, outbox, status_history TO worker_role;
-GRANT SELECT ON TABLE jobs, job_skills, question_bank, applications, interviews, interview_turns,
-    consent_records TO worker_role;
--- Worker may update screening statuses & latest_cv_score on applications, never HR decision columns
-GRANT UPDATE (status, version, latest_cv_score, updated_at) ON TABLE applications TO worker_role;
+    -- Audit log is strictly append-only for app_role & worker_role; read-only for auditor_role.
+    IF to_regclass('public.audit_log') IS NOT NULL THEN
+        EXECUTE 'REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.audit_log FROM app_role, worker_role, auditor_role';
+        EXECUTE 'GRANT SELECT, INSERT ON TABLE public.audit_log TO app_role, worker_role';
+        EXECUTE 'GRANT SELECT ON TABLE public.audit_log TO auditor_role';
+    END IF;
+    IF to_regclass('public.audit_checkpoints') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT ON TABLE public.audit_checkpoints TO auditor_role';
+        EXECUTE 'GRANT SELECT, INSERT ON TABLE public.audit_checkpoints TO worker_role, app_role';
+    END IF;
 
--- 3. Auditor sees ONLY audit_log & audit_checkpoints (no CVs, no transcripts, no decisions)
-REVOKE ALL ON ALL TABLES IN SCHEMA public FROM auditor_role;
-GRANT SELECT ON TABLE audit_log, audit_checkpoints TO auditor_role;
+    -- Worker cannot read raw identity vault links or HR decision endpoints/overrides directly.
+    IF to_regclass('public.identity_links') IS NOT NULL THEN
+        EXECUTE 'REVOKE ALL ON TABLE public.identity_links FROM worker_role';
+    END IF;
+    IF to_regclass('public.sessions') IS NOT NULL THEN
+        EXECUTE 'REVOKE ALL ON TABLE public.sessions FROM worker_role';
+    END IF;
+    IF to_regclass('public.totp_recovery_codes') IS NOT NULL THEN
+        EXECUTE 'REVOKE ALL ON TABLE public.totp_recovery_codes FROM worker_role';
+    END IF;
+    IF to_regclass('public.interview_report_overrides') IS NOT NULL THEN
+        EXECUTE 'REVOKE INSERT, UPDATE, DELETE ON TABLE public.interview_report_overrides FROM worker_role';
+    END IF;
 
--- 4. Keep deletion_ledger append-only for app_role & worker_role
-REVOKE UPDATE, DELETE, TRUNCATE ON TABLE deletion_ledger FROM app_role, worker_role;
+    IF to_regclass('public.job_queue') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE public.job_queue TO worker_role';
+    END IF;
+    IF to_regclass('public.candidate_profiles') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE public.candidate_profiles TO worker_role';
+    END IF;
+    IF to_regclass('public.cv_scores') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE public.cv_scores TO worker_role';
+    END IF;
+    IF to_regclass('public.agent_runs') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE public.agent_runs TO worker_role';
+    END IF;
+    IF to_regclass('public.interview_evidence') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE public.interview_evidence TO worker_role';
+    END IF;
+    IF to_regclass('public.interview_reports') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE public.interview_reports TO worker_role';
+    END IF;
+    IF to_regclass('public.tts_cache_entries') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE public.tts_cache_entries TO worker_role';
+    END IF;
+    IF to_regclass('public.knowledge_chunks') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE public.knowledge_chunks TO worker_role';
+    END IF;
+    IF to_regclass('public.knowledge_documents') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE public.knowledge_documents TO worker_role';
+    END IF;
+    IF to_regclass('public.notifications') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE public.notifications TO worker_role';
+    END IF;
+    IF to_regclass('public.outbox') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE public.outbox TO worker_role';
+    END IF;
+    IF to_regclass('public.status_history') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE public.status_history TO worker_role';
+    END IF;
+
+    IF to_regclass('public.jobs') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT ON TABLE public.jobs TO worker_role';
+    END IF;
+    IF to_regclass('public.job_skills') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT ON TABLE public.job_skills TO worker_role';
+    END IF;
+    IF to_regclass('public.question_bank') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT ON TABLE public.question_bank TO worker_role';
+    END IF;
+    IF to_regclass('public.applications') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT ON TABLE public.applications TO worker_role';
+        -- Worker may update screening statuses & latest_cv_score, never HR decision columns.
+        EXECUTE 'GRANT UPDATE (status, version, latest_cv_score, updated_at) ON TABLE public.applications TO worker_role';
+    END IF;
+    IF to_regclass('public.interviews') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT ON TABLE public.interviews TO worker_role';
+    END IF;
+    IF to_regclass('public.interview_turns') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT ON TABLE public.interview_turns TO worker_role';
+    END IF;
+    IF to_regclass('public.consent_records') IS NOT NULL THEN
+        EXECUTE 'GRANT SELECT ON TABLE public.consent_records TO worker_role';
+    END IF;
+
+    -- Auditor sees only audit_log & audit_checkpoints; keep deletion_ledger append-only.
+    IF to_regclass('public.deletion_ledger') IS NOT NULL THEN
+        EXECUTE 'REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.deletion_ledger FROM app_role, worker_role';
+    END IF;
+END
+$$;

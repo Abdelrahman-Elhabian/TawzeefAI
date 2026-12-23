@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.v1 import admin, applications, auditor, auth, bank, health, hr, interviews, jobs, rag, scheduling, ws_live
-from app.config import PROJECT_ROOT, get_settings
+from app.config import get_settings
 
 logger = logging.getLogger("tawzeefai")
 
@@ -131,7 +131,7 @@ def create_app() -> FastAPI:
     app.include_router(auditor.router)
 
     # Safe static UI mount (falls back cleanly when ui/ is absent).
-    ui_dir: Path = PROJECT_ROOT / "ui"
+    ui_dir: Path = Path(__file__).resolve().parent.parent / "ui"
     if ui_dir.is_dir():
         app.mount("/", StaticFiles(directory=str(ui_dir), html=True), name="ui")
     else:

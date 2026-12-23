@@ -35,7 +35,7 @@ TawzeefAI is a bilingual recruitment and structured-interview platform built aro
    curl http://127.0.0.1:8000/ready
    ```
 
-The API container applies Alembic migrations before starting. The worker runs separately and uses the same durable PostgreSQL queue. The database, vault, and TTS cache use named volumes.
+The API container runs `python manage.py init` before starting: it applies Alembic migrations, reapplies the database role restrictions, and verifies pgvector. The worker waits for the API health check before starting. The database, vault, and TTS cache use named volumes.
 
 To seed the three pilot jobs, set `APP_ENV=dev` and run:
 

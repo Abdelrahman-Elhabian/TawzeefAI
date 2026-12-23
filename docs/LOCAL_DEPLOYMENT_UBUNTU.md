@@ -34,7 +34,7 @@ TawzeefAI v1.0 is designed for PostgreSQL 16 + pgvector. Do not substitute SQLit
    curl --fail http://127.0.0.1:8000/ready
    ```
 
-   The API container runs `alembic upgrade head` before Uvicorn starts. Readiness requires the database to be available.
+   The API container runs `python manage.py init` before Uvicorn starts. This applies Alembic migrations and then reapplies the database role restrictions; the worker waits for the API health check. Readiness requires the database to be available.
 
 5. To seed the pilot jobs in a development-only environment, set `APP_ENV=dev`, then run:
 
