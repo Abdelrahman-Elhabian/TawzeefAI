@@ -142,18 +142,47 @@ Validation:
 - [x] **Batch 1D:** Three bilingual pilot-job data bundles and static validation (completed 2026-12-23).
 - [x] **Batch 2A:** `ui/` shell + Auth + Candidate Portal + AI Interview Studio (`AudioWorklet` + WS + RTL/LTR) (`97cc9cc`, `370d528`).
 - [x] **Batch 2B:** `ui/` Employee Policy Assistant + HR Workspace + Question Bank Studio + Admin & Auditor views (`e9788f4`).
-- [ ] **Batch 3A:** `tests/` legacy port + 3 pilot jobs E2E + ASVS 5.0 security/RBAC/trigger/worker tests.
+- [x] **Batch 3A:** `tests/` legacy port + 3 pilot jobs E2E + ASVS 5.0 security/RBAC/trigger/worker tests (`e41dcb3`).
 - [ ] **Batch 3B:** `evaluation/` runnable scripts + `.github/workflows/ci.yml` + `README.md` + `THIRD_PARTY_NOTICES.md` + remaining `docs/`.
 
-## 7. Next Handoff Prompt (Batch 3A: `tests/`)
+## 7. Batch 3A — Legacy, Pilot E2E & Security Tests (Complete)
+
+- Added pure-domain regression tests for human-only decisions, no auto-rejection after interview failure, separation of duties, and candidate/HR IDOR rules.
+- Added pilot-bundle validation and planner tests for all three jobs, including bilingual specs/FAQs, exact weight totals, four unique primary anchors, follow-up mapping, stable per-session primary uniqueness, and the Data Analyst `DA-J03` / `DA-J03-P1` relationship.
+- Added PostgreSQL-gated API/integration coverage for session cookies, CSRF, Origin checks, role boundaries, pseudonymized auditor output, all three candidate application/manual-entry flows, question-bank publishing, append-only triggers, system decision guard, and fenced worker retry/dead-letter behavior.
+- Fixed the verified question-bank schema/API mismatch with a forward Alembic migration, and aligned permanent worker failure handling with the queue's `dead_letter` constraint.
+
+Implementation commit: `e41dcb3` (`test: add Batch 3A backend coverage`).
+
+Exact implementation files changed:
+- `docs/HANDOFF.md`
+- `app/db/models/jobs.py`
+- `app/db/migrations/versions/0002_question_bank_api_contract.py`
+- `app/worker/queue.py`
+- `app/worker/runner.py`
+- `tests/__init__.py`
+- `tests/conftest.py`
+- `tests/pilot_helpers.py`
+- `tests/test_legacy_port.py`
+- `tests/test_pilot_jobs.py`
+- `tests/test_postgres_integration.py`
+
+Validation:
+- `python -m pytest -ra`: **9 passed, 4 skipped**. PostgreSQL cases were skipped because `TAWZEEFAI_TEST_DATABASE_URL` is not configured.
+- `python -m ruff check --select E9,F,B033 app/db/models/jobs.py app/db/migrations/versions/0002_question_bank_api_contract.py app/worker/queue.py app/worker/runner.py tests`: **PASS**.
+- `python -m compileall -q app tests`: **PASS**.
+- `git diff --check`: **PASS**.
+- PostgreSQL 16 + pgvector migration/API/trigger/worker runtime: **not verified**; Docker CLI is present but its daemon is unavailable, and no test database URL is configured. Integration tests require a dedicated database whose name begins `test_` or ends `_test`/`_tests`.
+
+## 8. Next Handoff Prompt (Batch 3B: Evaluation, CI & Docs)
 
 ```text
 Continue building TawzeefAI v1.0 in Abdelrahman-Elhabian/TawzeefAI.
 
-Read docs/HANDOFF.md first. Preserve the existing PostgreSQL 16 + pgvector architecture and the completed Batch 2A/2B UI. Do not rewrite routers, app/db/models/, or manage.py. Do not inspect or copy personal data from data/cvs/, data/bias/, data/catalogue_jobs/, or data/knowledge/. Do not modify data/.
+Read docs/HANDOFF.md first. Preserve the existing PostgreSQL 16 + pgvector architecture, completed UI, and Batch 3A tests. Do not inspect or copy personal data from data/cvs/, data/bias/, data/catalogue_jobs/, or data/knowledge/. Do not modify data/.
 
-Batch 3A ONLY:
-Complete `tests/`: port applicable legacy tests, add end-to-end tests for all three pilot jobs, and cover ASVS 5.0 security/RBAC, PostgreSQL trigger invariants, and worker behavior. Use synthetic fixtures only; do not read restricted data directories. Run tests against PostgreSQL 16 + pgvector where available and clearly report unverified runtime coverage.
+Batch 3B ONLY:
+Complete runnable evaluation scripts, `.github/workflows/ci.yml`, `README.md`, `THIRD_PARTY_NOTICES.md`, and remaining directly related documentation. Use synthetic fixtures only; do not read restricted data directories. Keep evaluation results clearly labeled as synthetic and never access candidate CVs or restricted knowledge data.
 
-Update docs/HANDOFF.md with exact files, commit hash, validation results, and the remaining Batch 3B roadmap. Run applicable checks, commit and push to origin/main, and STOP after Batch 3A.
+Update docs/HANDOFF.md with exact files, commit hash, validation results, and final roadmap. Run applicable checks, commit changes, and STOP after Batch 3B.
 ```
