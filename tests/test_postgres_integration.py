@@ -278,7 +278,7 @@ def test_asvs5_postgres_append_only_and_system_decision_triggers(postgres_sessio
 
 
 def test_asvs5_worker_lease_fencing_and_constraint_safe_failures(postgres_session):
-    from app.db.models.jobs import JobQueueItem
+    from app.db.models.ops import JobQueueItem
     from app.worker.queue import (
         claim_next_job,
         complete_job,
