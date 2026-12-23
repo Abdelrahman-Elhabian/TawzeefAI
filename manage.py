@@ -23,7 +23,7 @@ import json
 import subprocess
 import sys
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta, timezone
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -184,6 +184,243 @@ def _seed_pilot_question_bank(db, job_id: str, bank: dict, approver_id: uuid.UUI
     return len(new_items), coverage_ok, errors
 
 
+def _seed_dev_interview_slots(db, job_ids: list[str], hr_user, *, now: datetime | None = None) -> dict[str, int]:
+    from sqlalchemy import select
+
+    from app.db.models.interviews import InterviewSlot
+    from app.db.models.jobs import Job
+    from app.security.audit import log_event
+
+    if hr_user.role != "hr" or not hr_user.is_active:
+        raise RuntimeError("Dev interview slot seeding requires an active HR user.")
+    current_time = now or datetime.now(UTC)
+    if current_time.tzinfo is None:
+        raise ValueError("The slot seed reference time must be timezone-aware.")
+    current_time = current_time.astimezone(UTC)
+    interviewer_label = "TawzeefAI + HR Panel"
+    target_open_slots = 3
+    created_by_job: dict[str, int] = {}
+
+    for job_id in sorted(set(job_ids)):
+        job = db.get(Job, job_id)
+        if job is None:
+            raise RuntimeError(f"Cannot seed interview slots for missing job '{job_id}'.")
+        if job.tier != "pilot" or job.status != "active":
+            continue
+
+        future_slots = db.scalars(
+            select(InterviewSlot).where(
+                InterviewSlot.job_id == job_id,
+                InterviewSlot.start_at > current_time,
+            )
+        ).all()
+        available_count = sum(slot.booked_application_id is None for slot in future_slots)
+        missing_count = max(0, target_open_slots - available_count)
+        existing_keys = {
+            (slot.start_at, slot.end_at, slot.interviewer_label)
+            for slot in future_slots
+        }
+        added = 0
+        if missing_count == 0:
+            created_by_job[job_id] = 0
+            continue
+
+        for day_offset in range(1, 31):
+            slot_day = current_time.date() + timedelta(days=day_offset)
+            if slot_day.weekday() >= 5:
+                continue
+            start_at = datetime.combine(slot_day, time(hour=14), tzinfo=UTC)
+            end_at = start_at + timedelta(minutes=45)
+            key = (start_at, end_at, interviewer_label)
+            if key in existing_keys:
+                continue
+
+            slot = InterviewSlot(
+                job_id=job_id,
+                start_at=start_at,
+                end_at=end_at,
+                interviewer_label=interviewer_label,
+            )
+            db.add(slot)
+            db.flush()
+            log_event(
+                db,
+                action="slot_created",
+                entity="interview_slot",
+                entity_id=str(slot.id),
+                actor=hr_user,
+                details={"job_id": job_id, "source": "dev_seed"},
+                commit=False,
+            )
+            existing_keys.add(key)
+            added += 1
+            missing_count -= 1
+            if missing_count <= 0:
+                break
+
+        if missing_count > 0:
+            raise RuntimeError(f"Could not seed enough future interview slots for job '{job_id}'.")
+        created_by_job[job_id] = added
+
+    return created_by_job
+
+
+def _seed_dev_near_interview_slots(
+    db,
+    job_ids: list[str],
+    hr_user,
+    *,
+    now: datetime | None = None,
+) -> dict[str, list[dict[str, str | bool]]]:
+    from sqlalchemy import select
+
+    from app.db.models.interviews import InterviewSlot
+    from app.db.models.jobs import Job
+    from app.security.audit import log_event
+
+    if hr_user.role != "hr" or not hr_user.is_active:
+        raise RuntimeError("Dev interview slot seeding requires an active HR user.")
+    current_time = now or datetime.now(UTC)
+    if current_time.tzinfo is None:
+        raise ValueError("The slot seed reference time must be timezone-aware.")
+    current_time = current_time.astimezone(UTC)
+    minute_anchor = current_time.replace(second=0, microsecond=0)
+    if minute_anchor < current_time:
+        minute_anchor += timedelta(minutes=1)
+
+    interviewer_label = "TawzeefAI Dev Near-Term Test Slot"
+    egypt_offset = timezone(timedelta(hours=2), name="UTC+02:00")
+    target_open_slots = 4
+    slot_offsets = (15, 30, 60, 120, *range(180, 24 * 60 + 1, 60))
+    slots_by_job: dict[str, list[dict[str, str | bool]]] = {}
+
+    for job_id in sorted(set(job_ids)):
+        job = db.get(Job, job_id)
+        if job is None:
+            raise RuntimeError(f"Cannot seed interview slots for missing job '{job_id}'.")
+        if job.tier != "pilot" or job.status != "active":
+            continue
+
+        existing_slots = db.scalars(
+            select(InterviewSlot).where(
+                InterviewSlot.job_id == job_id,
+                InterviewSlot.interviewer_label == interviewer_label,
+            )
+        ).all()
+        existing_keys = {
+            (slot.start_at, slot.end_at, slot.interviewer_label)
+            for slot in existing_slots
+        }
+        open_future_slots = sorted(
+            (
+                slot
+                for slot in existing_slots
+                if slot.start_at > current_time and slot.booked_application_id is None
+            ),
+            key=lambda slot: slot.start_at,
+        )
+        created_slot_ids: set[uuid.UUID] = set()
+
+        for offset in slot_offsets:
+            if len(open_future_slots) >= target_open_slots:
+                break
+            start_at = minute_anchor + timedelta(minutes=offset)
+            end_at = start_at + timedelta(minutes=45)
+            key = (start_at, end_at, interviewer_label)
+            if key in existing_keys:
+                continue
+
+            slot = InterviewSlot(
+                job_id=job_id,
+                start_at=start_at,
+                end_at=end_at,
+                interviewer_label=interviewer_label,
+            )
+            db.add(slot)
+            db.flush()
+            log_event(
+                db,
+                action="slot_created",
+                entity="interview_slot",
+                entity_id=str(slot.id),
+                actor=hr_user,
+                details={"job_id": job_id, "source": "dev_near_seed"},
+                commit=False,
+            )
+            existing_keys.add(key)
+            open_future_slots.append(slot)
+            created_slot_ids.add(slot.id)
+
+        if len(open_future_slots) < target_open_slots:
+            raise RuntimeError(f"Could not seed enough near-term interview slots for job '{job_id}'.")
+
+        slots_by_job[job_id] = [
+            {
+                "id": str(slot.id),
+                "start_at_utc": slot.start_at.astimezone(UTC).isoformat(),
+                "end_at_utc": slot.end_at.astimezone(UTC).isoformat(),
+                "start_at_egypt_utc_plus_2": slot.start_at.astimezone(egypt_offset).isoformat(),
+                "end_at_egypt_utc_plus_2": slot.end_at.astimezone(egypt_offset).isoformat(),
+                "created": slot.id in created_slot_ids,
+            }
+            for slot in sorted(open_future_slots, key=lambda item: item.start_at)[:target_open_slots]
+        ]
+
+    return slots_by_job
+
+
+def _cmd_seed_near_slots(_args: argparse.Namespace) -> int:
+    from sqlalchemy import select
+
+    from app.config import get_settings
+
+    cfg = get_settings()
+    if cfg.app_env != "dev":
+        raise RuntimeError("The seed-near-slots command is available only when APP_ENV=dev.")
+
+    from app.db.models.identity import HRJobAssignment, User
+    from app.db.models.jobs import Job
+    from app.db.session import SessionLocal
+
+    with SessionLocal() as db:
+        hr_user = db.scalar(
+            select(User).where(
+                User.email == "hr@tawzeef.local",
+                User.role == "hr",
+                User.is_active.is_(True),
+            )
+        )
+        if hr_user is None:
+            raise RuntimeError("An active dev HR seed account is required to seed near-term slots.")
+        active_pilot_jobs = db.scalars(
+            select(Job).where(Job.tier == "pilot", Job.status == "active").order_by(Job.job_id)
+        ).all()
+        if not active_pilot_jobs:
+            raise RuntimeError("No active pilot jobs are available for near-term slot seeding.")
+
+        assigned_job_ids = set(
+            db.scalars(
+                select(HRJobAssignment.job_id).where(HRJobAssignment.hr_user_id == hr_user.id)
+            ).all()
+        )
+        unassigned_job_ids = [job.job_id for job in active_pilot_jobs if job.job_id not in assigned_job_ids]
+        if unassigned_job_ids:
+            raise RuntimeError(
+                "The dev HR seed account must be assigned to each active pilot job before seeding slots: "
+                + ", ".join(unassigned_job_ids)
+            )
+
+        slots_by_job = _seed_dev_near_interview_slots(
+            db,
+            [job.job_id for job in active_pilot_jobs],
+            hr_user,
+        )
+        db.commit()
+
+    print(json.dumps({"environment": "dev", "near_term_slots_by_job": slots_by_job}, indent=2))
+    return 0
+
+
 def _cmd_seed(_args: argparse.Namespace) -> int:
     from sqlalchemy import select
 
@@ -296,6 +533,7 @@ def _cmd_seed(_args: argparse.Namespace) -> int:
             print(f"APP_ENV={cfg.app_env}: skipping demo accounts (allowed strictly in APP_ENV=dev).")
 
         job_activation = []
+        seeded_slots: dict[str, int] = {}
         activation_failed = False
         if cfg.app_env == "dev":
             if hr_user is None:
@@ -356,6 +594,14 @@ def _cmd_seed(_args: argparse.Namespace) -> int:
                         "bank_items_added": bank_items_added,
                     }
                 )
+            active_pilot_jobs = [
+                jid
+                for jid in seeded_jobs
+                if (job := db.get(Job, jid)) is not None
+                and job.tier == "pilot"
+                and job.status == "active"
+            ]
+            seeded_slots = _seed_dev_interview_slots(db, active_pilot_jobs, hr_user)
         else:
             for jid in seeded_jobs:
                 job = db.get(Job, jid)
@@ -377,6 +623,7 @@ def _cmd_seed(_args: argparse.Namespace) -> int:
             {
                 "seeded_jobs": seeded_jobs,
                 "job_activation": job_activation,
+                "seeded_interview_slots": seeded_slots,
                 "demo_users_created": demo_users_created,
                 "demo_users_existing": demo_users_existing,
                 "rag": rag_counts,
@@ -552,6 +799,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("init", help="Apply Alembic migrations and verify pgvector").set_defaults(func=_cmd_init)
     sub.add_parser("migrate-check", help="Check migration version and pgvector").set_defaults(func=_cmd_migrate_check)
     sub.add_parser("seed", help="Seed 3 pilot jobs (+ demo users in APP_ENV=dev only)").set_defaults(func=_cmd_seed)
+    sub.add_parser(
+        "seed-near-slots",
+        help="Add four near-term UTC interview slots per active pilot job (APP_ENV=dev only)",
+    ).set_defaults(func=_cmd_seed_near_slots)
     sub.add_parser("audit-checkpoint", help="Anchor latest audit_log row hash").set_defaults(func=_cmd_audit_checkpoint)
     sub.add_parser("audit-verify", help="Verify full audit_log hash chain").set_defaults(func=_cmd_audit_verify)
 

@@ -5,7 +5,16 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    WithJsonSchema,
+)
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -30,19 +39,45 @@ from app.vault.store import get_vault
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
 
+_email_adapter = TypeAdapter(EmailStr)
+
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+def _validate_email_address(value: str) -> str:
+    normalized = value.strip().lower()
+    if get_settings().app_env == "dev" and normalized.endswith("@tawzeef.local"):
+        # Validate the dev-only reserved address using EmailStr with a non-reserved test domain.
+        try:
+            validated = _email_adapter.validate_python(normalized.removesuffix(".local") + ".example")
+        except ValidationError as exc:
+            raise ValueError("value is not a valid email address") from exc
+        return validated.removesuffix(".example") + ".local"
+
+    try:
+        return _email_adapter.validate_python(normalized)
+    except ValidationError as exc:
+        raise ValueError("value is not a valid email address") from exc
+
+
+EmailAddress = Annotated[
+    str,
+    Field(strict=True, min_length=3, max_length=254),
+    AfterValidator(_validate_email_address),
+    WithJsonSchema({"type": "string", "format": "email"}),
+]
+
+
 class RegisterIn(_Strict):
-    email: EmailStr
+    email: EmailAddress
     password: str = Field(min_length=10, max_length=128)
     full_name: str = Field(min_length=2, max_length=120)
 
 
 class LoginIn(_Strict):
-    email: EmailStr
+    email: EmailAddress
     password: str = Field(min_length=1, max_length=128)
     totp_code: str | None = Field(default=None, max_length=32)
     recovery_code: str | None = Field(default=None, max_length=64)

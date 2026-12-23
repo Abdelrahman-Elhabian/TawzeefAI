@@ -1,12 +1,35 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
 from tests.pilot_helpers import PILOT_JOB_IDS
+
+
+def test_dev_seed_email_domain_is_accepted_only_in_dev(monkeypatch):
+    from app.api.v1 import auth
+    from app.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(auth, "get_settings", lambda: settings.model_copy(update={"app_env": "dev"}))
+    assert auth.LoginIn(email="candidate@tawzeef.local", password="dev-password").email == "candidate@tawzeef.local"
+    assert auth.RegisterIn(
+        email="candidate@tawzeef.local",
+        password="CandidatePass123!",
+        full_name="Synthetic Candidate",
+    ).email == "candidate@tawzeef.local"
+    with pytest.raises(ValidationError):
+        auth.LoginIn(email="candidate@@tawzeef.local", password="dev-password")
+
+    monkeypatch.setattr(auth, "get_settings", lambda: settings.model_copy(update={"app_env": "test"}))
+    with pytest.raises(ValidationError):
+        auth.LoginIn(email="candidate@tawzeef.local", password="dev-password")
+    assert auth.LoginIn(email="candidate@example.com", password="dev-password").email == "candidate@example.com"
 
 
 def _login(client, email: str, password: str) -> dict:
@@ -396,3 +419,136 @@ def test_pilot_seed_imports_published_bank_idempotently_and_checks_coverage(post
     ).all()
     assert len(seeded_items) == len(bank["questions"])
     assert all(item.approved_by == hr_user.id and item.effective_from is not None for item in seeded_items)
+
+
+def test_dev_interview_slot_seed_is_future_audited_and_idempotent(postgres_session):
+    from app.db.models.identity import User
+    from app.db.models.interviews import InterviewSlot
+    from app.db.models.jobs import Job
+    from app.db.models.ops import AuditLog
+    from manage import _seed_dev_interview_slots
+
+    job_id = "slot_seed_test"
+    hr_user = User(
+        email="slot-seed-hr@example.invalid",
+        full_name="Synthetic Slot HR",
+        hashed_password="unused-test-hash",
+        role="hr",
+    )
+    job = Job(
+        job_id=job_id,
+        title="Synthetic Pilot",
+        title_ar="وظيفة تجريبية",
+        tier="pilot",
+        status="active",
+        version=1,
+        min_skill_coverage=1,
+        spec={},
+        public_faq=[],
+    )
+    postgres_session.add_all([hr_user, job])
+    postgres_session.flush()
+    now = datetime(2026, 12, 23, 12, 0, tzinfo=UTC)
+
+    assert _seed_dev_interview_slots(postgres_session, [job_id], hr_user, now=now) == {job_id: 3}
+    slots = postgres_session.scalars(
+        select(InterviewSlot).where(InterviewSlot.job_id == job_id).order_by(InterviewSlot.start_at)
+    ).all()
+    assert len(slots) == 3
+    assert all(slot.start_at > now and slot.start_at.utcoffset().total_seconds() == 0 for slot in slots)
+    assert all(slot.booked_application_id is None for slot in slots)
+    assert _seed_dev_interview_slots(postgres_session, [job_id], hr_user, now=now) == {job_id: 0}
+
+    audit_rows = postgres_session.scalars(
+        select(AuditLog).where(
+            AuditLog.entity == "interview_slot",
+            AuditLog.entity_id.in_([str(slot.id) for slot in slots]),
+        )
+    ).all()
+    assert len(audit_rows) == 3
+    assert all(row.actor_id == hr_user.id and row.actor_role == "hr" for row in audit_rows)
+
+
+def test_seed_near_slots_command_is_dev_only(monkeypatch):
+    from app import config
+    from manage import _cmd_seed_near_slots
+
+    settings = config.get_settings()
+    monkeypatch.setattr(config, "get_settings", lambda: settings.model_copy(update={"app_env": "test"}))
+    with pytest.raises(RuntimeError, match="only when APP_ENV=dev"):
+        _cmd_seed_near_slots(None)
+
+
+def test_near_interview_slot_seed_is_minute_aligned_audited_and_idempotent(postgres_session):
+    from app.db.models.identity import User
+    from app.db.models.interviews import InterviewSlot
+    from app.db.models.jobs import Job
+    from app.db.models.ops import AuditLog
+    from manage import _seed_dev_near_interview_slots
+
+    job_id = "near_slot_seed_test"
+    hr_user = User(
+        email="near-slot-seed-hr@example.invalid",
+        full_name="Synthetic Near Slot HR",
+        hashed_password="unused-test-hash",
+        role="hr",
+    )
+    job = Job(
+        job_id=job_id,
+        title="Synthetic Pilot",
+        title_ar="وظيفة تجريبية",
+        tier="pilot",
+        status="active",
+        version=1,
+        min_skill_coverage=1,
+        spec={},
+        public_faq=[],
+    )
+    now = datetime(2026, 12, 23, 12, 0, 37, tzinfo=UTC)
+    existing_slot = InterviewSlot(
+        job_id=job_id,
+        start_at=datetime(2026, 12, 23, 12, 10, tzinfo=UTC),
+        end_at=datetime(2026, 12, 23, 12, 55, tzinfo=UTC),
+        interviewer_label="TawzeefAI + HR Panel",
+    )
+    postgres_session.add_all([hr_user, job])
+    postgres_session.flush()
+    postgres_session.add(existing_slot)
+    postgres_session.flush()
+
+    seeded = _seed_dev_near_interview_slots(postgres_session, [job_id], hr_user, now=now)
+    entries = seeded[job_id]
+    assert len(entries) == 4
+    assert all(entry["created"] for entry in entries)
+    assert [entry["start_at_utc"] for entry in entries] == [
+        "2026-12-23T12:16:00+00:00",
+        "2026-12-23T12:31:00+00:00",
+        "2026-12-23T13:01:00+00:00",
+        "2026-12-23T14:01:00+00:00",
+    ]
+    assert all(entry["start_at_egypt_utc_plus_2"].endswith("+02:00") for entry in entries)
+    assert all(
+        datetime.fromisoformat(entry["end_at_utc"]) - datetime.fromisoformat(entry["start_at_utc"])
+        == timedelta(minutes=45)
+        for entry in entries
+    )
+    assert postgres_session.get(InterviewSlot, existing_slot.id) is not None
+
+    repeated = _seed_dev_near_interview_slots(postgres_session, [job_id], hr_user, now=now)[job_id]
+    assert len(repeated) == 4
+    assert all(not entry["created"] for entry in repeated)
+    assert postgres_session.scalar(
+        select(InterviewSlot.id).where(
+            InterviewSlot.job_id == job_id,
+            InterviewSlot.interviewer_label == "TawzeefAI Dev Near-Term Test Slot",
+        )
+    )
+
+    audit_rows = postgres_session.scalars(
+        select(AuditLog).where(
+            AuditLog.entity == "interview_slot",
+            AuditLog.entity_id.in_([entry["id"] for entry in entries]),
+        )
+    ).all()
+    assert len(audit_rows) == 4
+    assert all(row.actor_id == hr_user.id and row.actor_role == "hr" for row in audit_rows)
