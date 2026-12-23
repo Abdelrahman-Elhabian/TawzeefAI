@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tawzeefai.local/schemas/ws_voice_frames.schema.json",
+  "title": "TawzeefAI Live Interview WebSocket Frames",
+  "description": "Shared contract between FastAPI WSS endpoint and browser AudioWorklet client. Max 16 KB per frame, 15 audio chunks/sec, PCM16 mono 16kHz 100ms (3200 bytes raw / <=4268 base64).",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["type", "ticket"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "auth" },
+        "ticket": { "type": "string", "minLength": 20, "maxLength": 256 },
+        "lang": { "enum": ["ar", "en", "mixed"] }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type", "turn_seq", "chunk_seq", "pcm16_b64"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "audio_chunk" },
+        "turn_seq": { "type": "integer", "minimum": 1 },
+        "chunk_seq": { "type": "integer", "minimum": 0 },
+        "sample_rate": { "const": 16000 },
+        "channels": { "const": 1 },
+        "pcm16_b64": { "type": "string", "maxLength": 12000 },
+        "rms": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type", "turn_seq"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "end_speech" },
+        "turn_seq": { "type": "integer", "minimum": 1 },
+        "lang": { "enum": ["ar", "en", "mixed"] },
+        "cloud_whisper_consent": { "type": "boolean" }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type", "turn_seq"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "barge_in" },
+        "turn_seq": { "type": "integer", "minimum": 1 }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type", "turn_seq"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "cancel_audio" },
+        "turn_seq": { "type": "integer", "minimum": 1 }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type", "seat_generation"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "heartbeat" },
+        "seat_generation": { "type": "integer", "minimum": 1 }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type", "turn_seq", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "text_draft" },
+        "turn_seq": { "type": "integer", "minimum": 1 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "lang": { "enum": ["ar", "en", "mixed"] }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["type", "turn_seq", "question"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "candidate_qa" },
+        "turn_seq": { "type": "integer", "minimum": 1 },
+        "question": { "type": "string", "minLength": 2, "maxLength": 1000 }
+      }
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "description": "Egyptian governorates (35+ spelling variants AR/EN), major cities, and universities for 3-pass blind PII masking.",
+  "governorates": [
+    "Cairo", "New Cairo", "Heliopolis", "Nasr City", "Maadi", "Zamalek", "Sheikh Zayed", "6th of October",
+    "Giza", "Alexandria", "Qalyubia", "Qalubia", "Gharbia", "Tanta", "Dakahlia", "Daqahlia", "Mansoura",
+    "Sharqia", "Sharkia", "Zagazig", "Monufia", "Menoufia", "Beheira", "Damanhour",
+    "Kafr El Sheikh", "Kafr El-Sheikh", "Damietta", "Port Said", "Ismailia", "Suez",
+    "North Sinai", "South Sinai", "Fayoum", "Faiyum", "Beni Suef", "Minya", "Minia",
+    "Assiut", "Asyut", "Sohag", "Suhag", "Qena", "Luxor", "Aswan", "Red Sea", "Hurghada",
+    "New Valley", "Matrouh",
+    "القاهرة", "القاهرة الجديدة", "مصر الجديدة", "مدينة نصر", "المعادي", "الزمالك", "الشيخ زايد", "السادس من أكتوبر", "أكتوبر",
+    "الجيزة", "الإسكندرية", "الاسكندرية", "القليوبية", "الغربية", "طنطا", "الدقهلية", "المنصورة",
+    "الشرقية", "الزقازيق", "المنوفية", "البحيرة", "دمنهور", "كفر الشيخ", "دمياط", "بورسعيد",
+    "الإسماعيلية", "الاسماعيلية", "السويس", "شمال سيناء", "جنوب سيناء", "الفيوم", "بني سويف",
+    "المنيا", "أسيوط", "اسيوط", "سوهاج", "قنا", "الأقصر", "الاقصر", "أسوان", "اسوان",
+    "البحر الأحمر", "الغردقة", "الوادي الجديد", "مطروح"
+  ],
+  "universities": [
+    "AUC", "GUC", "BUE", "MSA", "MIU", "AAST", "AASTMT", "EUI", "NU", "Zewail City",
+    "Cairo University", "Ain Shams University", "Alexandria University", "Helwan University",
+    "Mansoura University", "Assiut University", "Tanta University", "Zagazig University",
+    "Suez Canal University", "Benha University", "Fayoum University", "Beni-Suef University",
+    "Minia University", "Sohag University", "South Valley University", "Aswan University",
+    "Port Said University", "Damietta University", "Kafrelsheikh University", "Menoufia University",
+    "Damanhour University", "Sadat City University", "American University in Cairo",
+    "German University in Cairo", "British University in Egypt", "Nile University",
+    "Future University in Egypt", "Al-Azhar", "Al Azhar", "Arab Academy", "Misr University for Science and Technology",
+    "Misr International University", "October 6 University", "Pharos University", "Delta University",
+    "الأزهر", "الازهر", "الأكاديمية العربية", "الاكاديمية العربية", "مدينة زويل",
+    "الجامعة الأمريكية", "الجامعة الامريكية", "الجامعة الألمانية", "الجامعة الالمانية",
+    "الجامعة البريطانية", "جامعة المستقبل", "جامعة النيل", "جامعة فاروس", "جامعة أكتوبر"
+  ],
+  "nationalities": [
+    "Egyptian", "Saudi", "Emirati", "Jordanian", "Lebanese", "Moroccan", "Tunisian", "Algerian",
+    "Sudanese", "Syrian", "Palestinian", "Iraqi", "Kuwaiti", "Qatari", "Bahraini", "Omani", "Yemeni",
+    "مصري", "مصرية", "سعودي", "سعودية", "إماراتي", "اماراتي", "أردني", "لبناني", "مغربي", "تونسي",
+    "جزائري", "سوداني", "سوري", "فلسطيني", "عراقي", "كويتي", "قطري"
+  ],
+  "religions": [
+    "Muslim", "Christian", "Coptic", "Jewish", "Islam", "Christianity",
+    "مسلم", "مسلمة", "مسيحي", "مسيحية", "قبطي", "قبطية", "الاسلام", "الإسلام", "المسيحية"
+  ]
+}

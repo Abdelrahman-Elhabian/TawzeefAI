@@ -1,0 +1,3 @@
+# Optional local ML inference dependencies (CPU-only ONNX Runtime for multilingual-e5-small & Supertonic 3)
+onnxruntime>=1.20.0,<2.0.0
+tokenizers>=0.20.0,<2.0.0
