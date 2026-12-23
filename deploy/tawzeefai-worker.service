@@ -1,0 +1,26 @@
+[Unit]
+Description=TawzeefAI v1.0 Background Queue Worker
+After=network-online.target postgresql.service tawzeefai-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tawzeef
+Group=tawzeef
+WorkingDirectory=/opt/tawzeefai
+EnvironmentFile=/etc/tawzeefai/tawzeefai.env
+ExecStart=/opt/tawzeefai/.venv/bin/python manage.py worker
+Restart=on-failure
+RestartSec=5
+
+# Hardening & memory ceiling protection (16 GB host budget)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/tawzeefai/vault_data /opt/tawzeefai/tts_cache
+MemoryHigh=11G
+MemoryMax=12G
+
+[Install]
+WantedBy=multi-user.target

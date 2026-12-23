@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api.v1 import applications, auth, bank, health, interviews, jobs, rag, scheduling, ws_live
+from app.api.v1 import admin, applications, auditor, auth, bank, health, hr, interviews, jobs, rag, scheduling, ws_live
 from app.config import PROJECT_ROOT, get_settings
 
 logger = logging.getLogger("tawzeefai")
@@ -126,7 +126,9 @@ def create_app() -> FastAPI:
     app.include_router(interviews.router)
     app.include_router(ws_live.router)
     app.include_router(rag.router)
-    # Batch 1B routers (hr, admin, auditor) will be registered here.
+    app.include_router(hr.router)
+    app.include_router(admin.router)
+    app.include_router(auditor.router)
 
     # Safe static UI mount (falls back cleanly when ui/ is absent).
     ui_dir: Path = PROJECT_ROOT / "ui"

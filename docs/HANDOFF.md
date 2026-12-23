@@ -1,8 +1,8 @@
 # TawzeefAI v1.0 — Handoff & Checkpoint Log
 
-> **Last updated:** 2026-12-23 (`app/db/models/` complete, ready for Batch 1B: `hr.py`, `admin.py`, `auditor.py`, `manage.py`)
+> **Last updated:** 2026-12-23 (Batch 1B complete, ready for Batch 1D: Pilot Job Question Banks)
 > **Branch:** `main`
-> **Prior checkpoint commits:** `1e199a8` (Batch 1A), `b5e8ad8` (Step 1), `ef2a379` (base)
+> **Prior checkpoint commits:** `eb15ecd` (`app/db/models/`), `1e199a8` (Batch 1A), `b5e8ad8` (Step 1), `ef2a379` (base)
 
 ## 1. Completed Work
 
@@ -11,83 +11,75 @@
 - `ruff check --select E9,F63,F7,F82` on the 6 files patched in `ef2a379`: **PASS**.
 
 ### Batch 1A — Core Entry + First 3 Missing Routers (`1e199a8`)
-- `app/main.py`: FastAPI `create_app()` factory + module `app`, strict CSP & security headers, CORS lock, dev-only `/docs`/`/redoc`/`/openapi.json`, sanitized JSON error handlers with `X-Request-ID`, `/health` & `/ready` (root + `/v1`), v1 router wiring, safe `ui/` static mount.
-- `app/api/v1/interviews.py`: IDOR-safe `/v1/interviews` lifecycle router reusing `app/interview/service.py`, `tickets.py`, `status_machine.py`, `idempotency.py`.
-- `app/api/v1/ws_live.py`: `WSS /v1/interviews/{interview_id}/live` enforcing `ws_voice_frames.schema.json` (first-message single-use ticket, `Origin` check, 16 KB cap, 15 chunks/sec, in-memory PCM16 + `EnergyVAD` + unconditional `wipe_pcm_buffer()`).
-- `app/api/v1/rag.py`: Strictly server-side audience-scoped `/v1/rag` router (`extra="forbid"`, 3 pre-LLM refusal gates via `app/rag/answer.py`).
+- `app/main.py`, `app/api/v1/interviews.py`, `app/api/v1/ws_live.py`, `app/api/v1/rag.py`.
 
-### Batch 1C (Executed Early) — SQLAlchemy 2.0 ORM Models (`app/db/models/`) (DONE)
-Created 7 modules defining all **33 tables** aligned with `app/db/session.py`, `0001_initial_v1.py`, and `roles_init.sql` (zero FastAPI imports):
-- `app/db/models/__init__.py`: exports `Base`, `EMBED_DIM`, and all 33 ORM classes (registers full `Base.metadata` for Alembic).
-- `app/db/models/identity.py`: `User`, `SessionRecord`, `TotpRecoveryCode`, `HRJobAssignment`, `ConsentRecord`, `IdentityLink`.
-- `app/db/models/jobs.py`: `Job`, `JobSkill`, `QuestionBankItem`.
-- `app/db/models/applications.py`: `Application`, `CandidateProfile`, `CVScore`, `AgentRun`, `StatusHistory`.
-- `app/db/models/interviews.py`: `InterviewSlot`, `Interview`, `WSTicket`, `InterviewTurn`, `CandidateInquiry`, `InterviewEvidence`, `InterviewReport`, `InterviewReportOverride`, `TTSCacheEntry`.
-- `app/db/models/knowledge.py`: `KnowledgeDocument`, `KnowledgeChunk` (`pgvector` `Vector(384)` + trigger-maintained PostgreSQL `TSVECTOR` with GIN index).
-- `app/db/models/ops.py`: `AuditLog`, `AuditCheckpoint`, `DeletionLedger` (with SQLAlchemy `before_update`/`before_delete` listeners raising `AuditImmutableError`), `IdempotencyKey`, `RateLimitBucket`, `Notification`, `OutboxMessage`, `JobQueueItem` (`FOR UPDATE SKIP LOCKED` lease/heartbeat/`generation_token`).
-- **Bug fix:** Fixed `JobSkill.label` -> `JobSkill.label_en` in `app/api/v1/ws_live.py`.
-- **Root-cause `.gitignore` fix:** Anchored `models/` -> `/models/` in `.gitignore` (unanchored `models/` had silently ignored `app/db/models/` in prior commits!).
+### Batch 1C (Executed Early) — SQLAlchemy 2.0 ORM Models (`eb15ecd`)
+- `app/db/models/{__init__,identity,jobs,applications,interviews,knowledge,ops}.py` (all 33 tables, `pgvector` `Vector(384)`, `TSVECTOR` GIN, append-only listeners).
+- Fixed `JobSkill.label` -> `JobSkill.label_en` in `app/api/v1/ws_live.py`.
+- Anchored `models/` -> `/models/` in `.gitignore`.
 
-Static Verification after `app/db/models/`:
-- `python3 -m compileall -q app`: **PASS**
-- `ruff check --select E9,F,B033 app/db/models app/api/v1/ws_live.py`: **PASS**
-- AST import check across `app/`: `checked_imports=119`, **`missing_count=0`**, `fastapi_leaks=[]`
-- AST class-attribute & constructor-kwarg check across `app/`: **`attr_and_kw_missing_count=0`**
-- `0001_initial_v1.py` & `roles_init.sql` table alignment check: `defined_tables_count=33`, `missing_migration_tables=[]`, `missing_roles_sql_tables=[]`
-- `0001_initial_v1.py` required **zero edits**.
+### Batch 1B — Remaining Routers, CLI, Docker & Deploy Config (DONE)
+Created / updated 11 files:
+- `app/api/v1/hr.py`: Assigned-jobs-only HR workspace (`HRJobAssignment` IDOR 404 + `access_denied` audit; `admin` excluded): KPI dashboard & funnel, cursor-paginated ranking reading stored `CVScore` rows only (never rescores on GET; CV score strictly separated from Interview score), masked application review with clickable verbatim `InterviewEvidence` spans, candidate inquiry replies, human `InterviewReportOverride` ledger, purpose-logged audited PII reveal (`IdentityLink` + `EncryptedVault`), revision-locked human decisions (`clarify`/`hold`/`accept`/`reject`, mandatory reason, `409` on stale revision, atomic `StatusHistory` + `AuditLog` + `OutboxMessage`), HR notifications.
+- `app/api/v1/admin.py`: Operations-only admin router (ZERO hiring decisions or raw PII): user/role & `HRJobAssignment` management (blocks self-HR grant/assignment), TOTP 2FA setup & recovery-code regeneration (`app/security/totp.py`), worker queue & RAM/outbox diagnostics (`JobQueueItem`, `current_ram_gb()`), non-blocking `rag_index` rebuild enqueue, read-only `evaluation/results/*.json` viewer preserving date/model/`synthetic` disclaimers, retention/`DeletionLedger` overview.
+- `app/api/v1/auditor.py`: Strictly read-only auditor router (GET only): pseudonymized `AuditLog` listing (no `actor_id` UUID), `verify_audit_chain`, NDJSON/JSON export, `AuditCheckpoint`, `DeletionLedger`, `StatusHistory`, and k-anonymous (`>=5`) fairness aggregates + zero-auto-reject violation counter.
+- `app/main.py`: Mounted `hr`, `admin`, and `auditor` routers under their `/v1/...` prefixes (removed Batch 1B placeholder).
+- `manage.py`: Unified CLI supporting `api`, `worker`, `init`, `migrate-check`, `seed` (3 pilot jobs + dev demo accounts strictly gated to `APP_ENV=dev`), `audit-checkpoint`, `audit-verify`, `retention` (dry-run/`--apply`), `test`, `eval-all`, `llm-check`, and `smoke`.
+- `Dockerfile`: Python 3.12-slim production non-root (`tawzeef`) container with healthcheck.
+- `docker-compose.yml`: `db` (`pgvector/pgvector:pg16`), `api`, `worker`, optional `caddy` TLS profile (NO SQLite, NO Redis, NO Supabase).
+- `deploy/Caddyfile`: Automatic TLS, WSS `/v1/interviews/*/live` upgrade, 8 MB upload cap, strict security headers, blocks `/docs`/`/redoc`/`/openapi.json`.
+- `deploy/tawzeefai-api.service` & `deploy/tawzeefai-worker.service`: Hardened systemd units (`MemoryHigh=11G` / `MemoryMax=12G` on worker).
+- `deploy/BACKUP_AND_HARDENING.md`: Env hardening checklist, DB role separation, `pg_dump` + `restic` encrypted backups (30-day retention), and post-restore `deletion_ledger` replay procedure.
 
-## 2. Known Caveats / Blockers
-1. **Runtime Python dependencies not installed in container**: `/opt/pyenv/shims/python3` does not currently have `sqlalchemy`, `fastapi`, `pgvector`, `alembic`, etc. installed (`ModuleNotFoundError: No module named 'sqlalchemy'`). Use static checks (`compileall`, `ruff`, AST) until deps are installed (e.g. inside Docker or venv against PostgreSQL 16 + pgvector).
-2. **Batch 1B router registration**: `app/main.py` has a placeholder comment `# Batch 1B routers (hr, admin, auditor) will be registered here.`
+Static Verification after Batch 1B:
+- `python3 -m compileall -q app manage.py`: **PASS**
+- `ruff check --select E9,F,B033 app/main.py app/api/v1/hr.py app/api/v1/admin.py app/api/v1/auditor.py manage.py`: **PASS**
+- `python3 manage.py --help`: **PASS**
+- AST verification across `hr.py`, `admin.py`, `auditor.py`, `main.py`, `manage.py`: `checked_imports=33`, **`missing_count=0`**
+
+## 2. Known Caveats / Minor Mismatches to Fix in Testing Batch (2B)
+1. **Runtime Python dependencies not installed in container**: `/opt/pyenv/shims/python3` does not currently have `sqlalchemy`, `fastapi`, `pgvector`, `alembic`, etc. installed. Static checks (`compileall`, `ruff`, AST) are green; full runtime/DB tests require venv or Docker.
+2. **`ck_outbox_status` vs `notifications/service.py`**: `app/db/models/ops.py` defines `CheckConstraint("status IN ('pending', 'sent', 'failed', 'dead_letter')")`, while `app/notifications/service.py:112` sets `row.status = "failed_retryable"` on retry. Align before running live PostgreSQL outbox retry tests.
 
 ## 3. Existing Static/Data Assets (Untouched — Do NOT Re-copy or Scan)
 - `data/cvs/`, `data/bias/`, `data/catalogue_jobs/`, `data/knowledge/` (already copied)
-- `data/config/`, `data/handbook/`, `data/hire_patterns/`, `data/pilot_jobs/`
-- `docs/AUDIT_AND_MIGRATION_PLAN.md`
-- `evaluation/`
+- `data/pilot_jobs/{backend_developer,data_analyst,marketing_specialist}/`
+- `data/config/`, `data/handbook/`, `data/hire_patterns/`
+- `docs/AUDIT_AND_MIGRATION_PLAN.md`, `evaluation/`
 
 ## 4. Remaining Micro-Batch Roadmap
 
 - [x] **Step 1:** Sanity check + initial `docs/HANDOFF.md` (`b5e8ad8`)
-- [x] **Batch 1A:** Core entry + first 3 routers (`app/main.py`, `interviews.py`, `ws_live.py`, `rag.py`) (`1e199a8`)
-- [x] **Batch 1C (completed early):** `app/db/models/` (all 33 tables, pgvector(384), append-only listeners, `ws_live.py` `label_en` fix)
-- [ ] **Batch 1B (NEXT):** Remaining routers + CLI
-  - `app/api/v1/hr.py`
-  - `app/api/v1/admin.py`
-  - `app/api/v1/auditor.py`
-  - Wire `hr`, `admin`, `auditor` into `app/main.py`
-  - `manage.py`
-- [ ] **Batch 1D:** Container & deploy scaffolding
-  - `Dockerfile`
-  - `docker-compose.yml` (PostgreSQL 16 + pgvector + app + worker, NO SQLite)
-  - `deploy/` (reverse proxy/TLS/WSS & env hardening notes/config)
-- [ ] **Batch 2A:** Pilot job question banks & seed data verification (`data/pilot_jobs/`)
-- [ ] **Batch 2B:** Core backend unit/integration tests (`tests/`) + CI workflow (`.github/workflows/`)
-- [ ] **Batch 3A:** Frontend UI (`ui/`) — candidate flow & interview room (WebSocket PCM16)
-- [ ] **Batch 3B:** Frontend UI (`ui/`) — HR/Admin/Auditor dashboards, final docs & E2E verification
+- [x] **Batch 1A:** `app/main.py`, `interviews.py`, `ws_live.py`, `rag.py` (`1e199a8`)
+- [x] **Batch 1C (completed early):** `app/db/models/` (33 tables + `.gitignore` `/models/` fix + `ws_live.py` `label_en` fix) (`eb15ecd`)
+- [x] **Batch 1B:** `hr.py`, `admin.py`, `auditor.py`, wired `app/main.py`, `manage.py`, `Dockerfile`, `docker-compose.yml`, `deploy/`
+- [ ] **Batch 1D (NEXT):** Complete bilingual AR/EN pilot job banks in `data/pilot_jobs/` (`backend_developer`, `data_analyst`, `marketing_specialist`) — question banks, secret 4-anchor rubrics, ASR glossaries, public FAQs, sample dialogues.
+- [ ] **Batch 2B:** Core backend unit/integration tests (`tests/`) + fix `ck_outbox_status` mismatch + CI workflow (`.github/workflows/`).
+- [ ] **Batch 3A:** Frontend UI (`ui/`) — candidate flow & live interview room (WebSocket PCM16).
+- [ ] **Batch 3B:** Frontend UI (`ui/`) — HR/Admin/Auditor dashboards, final docs & E2E verification.
 
-## 5. Next Handoff Prompt (Batch 1B: `hr.py`, `admin.py`, `auditor.py`, `manage.py`)
+## 5. Next Handoff Prompt (Batch 1D: Pilot Job Question Banks)
 
 ```text
 Continue building TawzeefAI v1.0 in Abdelrahman-Elhabian/TawzeefAI.
 
 STRICT TOKEN-SAVING RULES:
-- Read docs/HANDOFF.md first. Do NOT start over and do NOT rewrite working files.
+- Read docs/HANDOFF.md first. Do NOT rewrite backend routers, app/db/models/, or manage.py.
 - Do NOT list or read data/cvs/, data/bias/, data/catalogue_jobs/, or data/knowledge/.
-- Inspect ONLY the files needed for Batch 1B (app/db/models/* now exists with all 33 verified tables!).
+- Inspect ONLY data/pilot_jobs/, app/domain/question_bank.py, app/rag/corpus.py, and manage.py's _cmd_seed to match exact JSON schemas and keys.
 
 CHECKPOINT PROTOCOL:
-- Update docs/HANDOFF.md after completing Batch 1B with exact files, commit hash, checks, and remaining roadmap.
-- Commit and push when done, and print the NEXT HANDOFF PROMPT for Batch 1D (Dockerfile, docker-compose.yml, deploy/).
+- Update docs/HANDOFF.md after completing Batch 1D with exact files, commit hash, validation output, and remaining roadmap.
+- Commit and push to origin/main when done, and print the NEXT HANDOFF PROMPT for Batch 2B (tests/ + CI + ck_outbox_status fix).
 
-BATCH 1B ONLY:
-1. app/api/v1/hr.py — HR workspace (assigned jobs ONLY via HRJobAssignment, masked CandidateProfile views, CVScore/InterviewReport review, human InterviewReportOverride entries, status transitions with mandatory rejection reason via app/domain/status_machine.py, candidate inquiry replies). Never auto-reject; admin is excluded from HR hiring decisions.
-2. app/api/v1/admin.py — admin operations (user/role & HRJobAssignment management, DeletionLedger & retention overview, system config/health/queue diagnostics, NO hiring decisions or raw PII exposure).
-3. app/api/v1/auditor.py — strictly read-only auditor endpoints (AuditLog/AuditCheckpoint listing & hash-chain verification via app/security/audit.py, DeletionLedger, StatusHistory, anonymized fairness/bias aggregates).
-4. Wire hr, admin, and auditor routers in app/main.py (replacing the Batch 1B comment).
-5. manage.py — CLI entry point (migrate/roles check, seed users/jobs/knowledge, worker runner hook, audit checkpoint/verify, retention dry-run/apply).
+BATCH 1D ONLY:
+Inspect the existing files in data/pilot_jobs/{backend_developer,data_analyst,marketing_specialist}/ and complete/validate all 3 pilot jobs so `manage.py seed`, `validate_job_bank_coverage`, and `index_all_knowledge` pass with full coverage:
+1. spec.json (matching keys read by jobs.py, corpus.py, and manage.py seed; bilingual title/title_ar, weighted interview_skills summing to 1.0, must_have, responsibilities, description_text, min_skill_coverage).
+2. Bilingual AR/EN question banks with primary + targeted follow-up questions per skill, each primary having 4 concrete secret rubric anchors (key, description, keywords for deterministic span extraction), clean approved/draft lifecycle metadata.
+3. ASR glossaries (technical AR/EN domain terms & acronyms per pilot role for Whisper prompt biasing).
+4. public_faq.json (bilingual question_en/question_ar/answer_en/answer_ar for candidate_public RAG — ZERO secret rubric anchors or internal HR policy leaks!).
+5. Sample bilingual interview dialogues (realistic Egyptian/MSA AR + EN code-switched candidate turns exercising all 4 anchors vs partial/weak turns for testing).
+6. Run a pure-Python validation script checking JSON validity, weight sums == 1.0, 4 unique anchors per primary, follow-up anchor references, zero rubric leakage into public_faq.json, and `validate_job_bank_coverage` logic.
 
-Verify with `python3 -m compileall -q app manage.py` and `ruff check --select E9,F,B033 app/main.py app/api/v1/hr.py app/api/v1/admin.py app/api/v1/auditor.py manage.py`.
-Also run an inline AST check verifying all ORM model imports and class attributes in the new files exist in app/db/models/.
-Update docs/HANDOFF.md, commit, and push. STOP after Batch 1B.
+Update docs/HANDOFF.md, commit, and push. STOP after Batch 1D.
 ```

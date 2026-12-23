@@ -1,0 +1,52 @@
+# TawzeefAI v1.0 Caddyfile — Automatic TLS, WSS upgrade, strict security headers, and upload cap
+# Replace tawzeef.example.com with your real domain before production launch.
+
+{
+    email admin@tawzeef.example.com
+    servers {
+        protocols h1 h2
+    }
+}
+
+tawzeef.example.com {
+    encode zstd gzip
+
+    # Strict upload cap matching MAX_UPLOAD_MB (5 MB default + multipart headroom)
+    request_body {
+        max_size 8MB
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+        Permissions-Policy "camera=(), geolocation=(), microphone=(self)"
+        Cross-Origin-Opener-Policy "same-origin"
+        Cross-Origin-Resource-Policy "same-origin"
+        -Server
+    }
+
+    # Block internal/debug endpoints at the edge
+    @blocked path /docs* /redoc* /openapi.json
+    respond @blocked 404
+
+    # Live interview WebSocket (WSS) — preserve Origin & forward real client IP
+    @ws path /v1/interviews/*/live
+    reverse_proxy @ws api:8000 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-For {remote_host}
+        flush_interval -1
+    }
+
+    reverse_proxy api:8000 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-For {remote_host}
+    }
+
+    log {
+        output stdout
+        format json
+        # Never log Authorization, Cookie, or query strings (WS uses first-message tickets only)
+    }
+}

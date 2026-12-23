@@ -1,0 +1,83 @@
+# TawzeefAI v1.0 Docker Compose — PostgreSQL 16 + pgvector ONLY (no SQLite, no Redis, no Supabase)
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tawzeefai}
+      POSTGRES_USER: ${POSTGRES_USER:-tawzeef}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_local_pg_pass}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./app/db/roles_init.sql:/docker-entrypoint-initdb.d/10_roles_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tawzeef} -d ${POSTGRES_DB:-tawzeefai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://tawzeef:dev_local_pg_pass@db:5432/tawzeefai}
+      VAULT_DIR: /app/vault_data
+      TTS_CACHE_DIR: /app/tts_cache
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - vault_data:/app/vault_data
+      - tts_cache:/app/tts_cache
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://tawzeef:dev_local_pg_pass@db:5432/tawzeefai}
+      VAULT_DIR: /app/vault_data
+      TTS_CACHE_DIR: /app/tts_cache
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_started
+    volumes:
+      - vault_data:/app/vault_data
+      - tts_cache:/app/tts_cache
+    command: ["python", "manage.py", "worker"]
+
+  # Optional TLS/WSS reverse proxy profile: `docker compose --profile caddy up -d`
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["caddy"]
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  vault_data:
+  tts_cache:
+  caddy_data:
+  caddy_config:

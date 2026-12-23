@@ -1,0 +1,25 @@
+[Unit]
+Description=TawzeefAI v1.0 FastAPI Service
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tawzeef
+Group=tawzeef
+WorkingDirectory=/opt/tawzeefai
+EnvironmentFile=/etc/tawzeefai/tawzeefai.env
+ExecStart=/opt/tawzeefai/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers
+Restart=on-failure
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/tawzeefai/vault_data /opt/tawzeefai/tts_cache
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
