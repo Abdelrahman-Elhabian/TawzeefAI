@@ -7,13 +7,6 @@
     "MySQL",
     "T-SQL",
     "SQL Server",
-    "CTE",
-    "LEFT JOIN",
-    "INNER JOIN",
-    "GROUP BY",
-    "COUNT",
-    "SUM",
-    "COALESCE",
     "Power BI",
     "Tableau",
     "Looker",
@@ -43,6 +36,8 @@
     "تحليل وصفي",
     "تقرير شهري",
     "استعلام",
-    "تجميع"
+    "تحليل",
+    "جدول بيانات",
+    "مخطط بياني"
   ]
 }

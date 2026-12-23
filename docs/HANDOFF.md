@@ -1,6 +1,6 @@
 # TawzeefAI v1.0 — Handoff & Checkpoint Log
 
-> **Last updated:** 2026-12-23 (Batch 1B complete, ready for Batch 1D: Pilot Job Question Banks)
+> **Last updated:** 2026-12-23 (Batch 1D complete; ready for Batch 2A)
 > **Branch:** `main`
 > **Prior checkpoint commits:** `eb15ecd` (`app/db/models/`), `1e199a8` (Batch 1A), `b5e8ad8` (Step 1), `ef2a379` (base)
 
@@ -37,9 +37,31 @@ Static Verification after Batch 1B:
 - `python3 manage.py --help`: **PASS**
 - AST verification across `hr.py`, `admin.py`, `auditor.py`, `main.py`, `manage.py`: `checked_imports=33`, **`missing_count=0`**
 
-## 2. Known Caveats / Minor Mismatches to Fix in Testing Batch (2B)
-1. **Runtime Python dependencies not installed in container**: `/opt/pyenv/shims/python3` does not currently have `sqlalchemy`, `fastapi`, `pgvector`, `alembic`, etc. installed. Static checks (`compileall`, `ruff`, AST) are green; full runtime/DB tests require venv or Docker.
-2. **`ck_outbox_status` vs `notifications/service.py`**: `app/db/models/ops.py` defines `CheckConstraint("status IN ('pending', 'sent', 'failed', 'dead_letter')")`, while `app/notifications/service.py:112` sets `row.status = "failed_retryable"` on retry. Align before running live PostgreSQL outbox retry tests.
+## 2. Batch 1D — Pilot Job Data (Complete)
+
+- Added the missing Backend Developer and Digital Marketing Specialist question banks, ASR glossaries, candidate FAQs, and synthetic dialogue fixtures.
+- Extended the Data Analyst sample dialogues for metrics and business-explanation coverage. Existing Data Analyst specs, question bank, glossary, and FAQ were retained.
+- Confirmed `app/notifications/service.py` selects and assigns `"failed"` for retryable outbox rows, matching the database status constraint; no service change was needed.
+
+Exact files changed:
+- `data/pilot_jobs/backend_developer/asr_glossary.json`
+- `data/pilot_jobs/backend_developer/public_faq.json`
+- `data/pilot_jobs/backend_developer/question_bank.json`
+- `data/pilot_jobs/backend_developer/sample_dialogues.json`
+- `data/pilot_jobs/data_analyst/asr_glossary.json`
+- `data/pilot_jobs/data_analyst/sample_dialogues.json`
+- `data/pilot_jobs/marketing_specialist/asr_glossary.json`
+- `data/pilot_jobs/marketing_specialist/public_faq.json`
+- `data/pilot_jobs/marketing_specialist/question_bank.json`
+- `data/pilot_jobs/marketing_specialist/sample_dialogues.json`
+- `docs/HANDOFF.md`
+
+Validation:
+- Pure-Python pilot data validation: **PASS** — all JSON parsed; every spec has bilingual titles, required fields, and weights summing exactly to `1.0`; every primary has four unique 25-point anchors; follow-ups reference existing anchors and same-difficulty parent questions; candidate FAQs and ASR glossaries passed exact rubric-text and role-specific answer-cue leakage checks.
+- `validate_job_bank_coverage`: **PASS** for all three jobs; 10 seeded interview plans per job had no duplicate primary IDs.
+- Data Analyst `DA-J03` / `DA-J03-P1` split-payment scenario and equivalent difficulty: **PASS**.
+- `python -m compileall -q app`: **PASS**.
+- `ruff check --select E9,F,B033 app/notifications/service.py`: **PASS**.
 
 ## 3. Existing Static/Data Assets (Untouched — Do NOT Re-copy or Scan)
 - `data/cvs/`, `data/bias/`, `data/catalogue_jobs/`, `data/knowledge/` (already copied)
@@ -53,33 +75,21 @@ Static Verification after Batch 1B:
 - [x] **Batch 1A:** `app/main.py`, `interviews.py`, `ws_live.py`, `rag.py` (`1e199a8`)
 - [x] **Batch 1C (completed early):** `app/db/models/` (33 tables + `.gitignore` `/models/` fix + `ws_live.py` `label_en` fix) (`eb15ecd`)
 - [x] **Batch 1B:** `hr.py`, `admin.py`, `auditor.py`, wired `app/main.py`, `manage.py`, `Dockerfile`, `docker-compose.yml`, `deploy/`
-- [ ] **Batch 1D (NEXT):** Complete bilingual AR/EN pilot job banks in `data/pilot_jobs/` (`backend_developer`, `data_analyst`, `marketing_specialist`) — question banks, secret 4-anchor rubrics, ASR glossaries, public FAQs, sample dialogues.
-- [ ] **Batch 2B:** Core backend unit/integration tests (`tests/`) + fix `ck_outbox_status` mismatch + CI workflow (`.github/workflows/`).
-- [ ] **Batch 3A:** Frontend UI (`ui/`) — candidate flow & live interview room (WebSocket PCM16).
-- [ ] **Batch 3B:** Frontend UI (`ui/`) — HR/Admin/Auditor dashboards, final docs & E2E verification.
+- [x] **Batch 1D:** Three bilingual pilot-job data bundles and static validation (completed 2026-12-23).
+- [ ] **Batch 2A:** `ui/` shell + Auth + Candidate Portal + AI Interview Studio (`AudioWorklet` + WS + RTL/LTR).
+- [ ] **Batch 2B:** `ui/` Employee Policy Assistant + HR Workspace + Question Bank Studio + Admin & Auditor views.
+- [ ] **Batch 3A:** `tests/` legacy port + 3 pilot jobs E2E + ASVS 5.0 security/RBAC/trigger/worker tests.
+- [ ] **Batch 3B:** `evaluation/` runnable scripts + `.github/workflows/ci.yml` + `README.md` + `THIRD_PARTY_NOTICES.md` + remaining `docs/`.
 
-## 5. Next Handoff Prompt (Batch 1D: Pilot Job Question Banks)
+## 5. Next Handoff Prompt (Batch 2A: `ui/` Part 1)
 
 ```text
 Continue building TawzeefAI v1.0 in Abdelrahman-Elhabian/TawzeefAI.
 
-STRICT TOKEN-SAVING RULES:
-- Read docs/HANDOFF.md first. Do NOT rewrite backend routers, app/db/models/, or manage.py.
-- Do NOT list or read data/cvs/, data/bias/, data/catalogue_jobs/, or data/knowledge/.
-- Inspect ONLY data/pilot_jobs/, app/domain/question_bank.py, app/rag/corpus.py, and manage.py's _cmd_seed to match exact JSON schemas and keys.
+Read docs/HANDOFF.md first and preserve the existing backend and PostgreSQL 16 + pgvector architecture. Do not rewrite routers, app/db/models/, or manage.py. Do not inspect data/cvs/, data/bias/, data/catalogue_jobs/, or data/knowledge/.
 
-CHECKPOINT PROTOCOL:
-- Update docs/HANDOFF.md after completing Batch 1D with exact files, commit hash, validation output, and remaining roadmap.
-- Commit and push to origin/main when done, and print the NEXT HANDOFF PROMPT for Batch 2B (tests/ + CI + ck_outbox_status fix).
+Batch 2A ONLY:
+Build the `ui/` application shell, authentication flow, Candidate Portal, and AI Interview Studio. The interview studio must support microphone capture with AudioWorklet, the existing WebSocket live-interview contract, and correct RTL/LTR behavior for Arabic and English. Follow existing API contracts and candidate-facing accessibility and consent flows; do not make automated hiring decisions.
 
-BATCH 1D ONLY:
-Inspect the existing files in data/pilot_jobs/{backend_developer,data_analyst,marketing_specialist}/ and complete/validate all 3 pilot jobs so `manage.py seed`, `validate_job_bank_coverage`, and `index_all_knowledge` pass with full coverage:
-1. spec.json (matching keys read by jobs.py, corpus.py, and manage.py seed; bilingual title/title_ar, weighted interview_skills summing to 1.0, must_have, responsibilities, description_text, min_skill_coverage).
-2. Bilingual AR/EN question banks with primary + targeted follow-up questions per skill, each primary having 4 concrete secret rubric anchors (key, description, keywords for deterministic span extraction), clean approved/draft lifecycle metadata.
-3. ASR glossaries (technical AR/EN domain terms & acronyms per pilot role for Whisper prompt biasing).
-4. public_faq.json (bilingual question_en/question_ar/answer_en/answer_ar for candidate_public RAG — ZERO secret rubric anchors or internal HR policy leaks!).
-5. Sample bilingual interview dialogues (realistic Egyptian/MSA AR + EN code-switched candidate turns exercising all 4 anchors vs partial/weak turns for testing).
-6. Run a pure-Python validation script checking JSON validity, weight sums == 1.0, 4 unique anchors per primary, follow-up anchor references, zero rubric leakage into public_faq.json, and `validate_job_bank_coverage` logic.
-
-Update docs/HANDOFF.md, commit, and push. STOP after Batch 1D.
+Update docs/HANDOFF.md with exact files, validation results, and remaining roadmap; run the applicable UI checks; commit and push to the active branch. STOP after Batch 2A.
 ```

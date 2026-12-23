@@ -1,0 +1,78 @@
+{
+  "job_id": "backend_developer",
+  "synthetic": true,
+  "dialogues": [
+    {
+      "id": "bd_api_strong_mixed",
+      "question_code": "BD-API01",
+      "language": "mixed",
+      "tier": "strong_4_of_4",
+      "candidate_turn": "هستخدم POST /orders ب request schema واضحة وأرجع order ID وstatus. أعمل validation للحقول وأرجع error codes ثابتة من غير تفاصيل داخلية. أتأكد من authorization على حساب المستخدم، وأحافظ على backward compatibility لو العقد اتطور. ومع كل retry أستخدم idempotency key عشان نفس العملية ترجع نفس النتيجة ومتحصلش order تانية.",
+      "expected_met_anchors": ["requirement_contract", "validation_errors", "auth_versioning", "pagination_idempotency"],
+      "expected_missing_anchors": []
+    },
+    {
+      "id": "bd_api_partial_en",
+      "question_code": "BD-API01",
+      "language": "en",
+      "tier": "partial_2_of_4",
+      "candidate_turn": "I would expose a POST endpoint with a JSON request and a clear response. I would validate required fields and return a consistent client error when they are invalid.",
+      "expected_met_anchors": ["requirement_contract", "validation_errors"],
+      "expected_missing_anchors": ["auth_versioning", "pagination_idempotency"]
+    },
+    {
+      "id": "bd_db_strong_ar",
+      "question_code": "BD-DB01",
+      "language": "ar",
+      "tier": "strong_4_of_4",
+      "candidate_turn": "أحافظ على شرط إن المخزون ماينزلش عن صفر داخل قاعدة البيانات، وأحدث الكمية والحجز في transaction واحدة. أستخدم تحديثاً شرطياً على المنتج مع index مناسب وأراجع query plan. عشان التزامن، التحديث يكون ذري أو بقفل الصف، ولو مفيش كمية أرجع بدون حجز. ولو العملية فشلت أعمل rollback وأطابق سجلات الحجز والدفع قبل إعادة المحاولة.",
+      "expected_met_anchors": ["constraints_transactions", "indexes_query_plan", "concurrency_isolation", "migration_recovery"],
+      "expected_missing_anchors": []
+    },
+    {
+      "id": "bd_db_weak_ar",
+      "question_code": "BD-DB01",
+      "language": "ar",
+      "tier": "weak_0_of_4",
+      "candidate_turn": "أخلي الطلبين يجربوا، ولو ظهر رقم بالسالب أعدله بعدين من لوحة الإدارة.",
+      "expected_met_anchors": [],
+      "expected_missing_anchors": ["constraints_transactions", "indexes_query_plan", "concurrency_isolation", "migration_recovery"]
+    },
+    {
+      "id": "bd_auth_strong_en",
+      "question_code": "BD-AUTH01",
+      "language": "en",
+      "tier": "strong_4_of_4",
+      "candidate_turn": "Passwords should use a salted Argon2 or bcrypt hash, never plaintext. For each token I validate signature, issuer, audience, and expiry, with a rotation and revocation plan. Then every endpoint checks the caller's role and ownership of the requested resource rather than trusting an ID from the browser. I would rate-limit repeated failures and keep an audit trail that excludes tokens and passwords.",
+      "expected_met_anchors": ["password_storage", "token_validation", "authorization_least_privilege", "abuse_defense_audit"],
+      "expected_missing_anchors": []
+    },
+    {
+      "id": "bd_auth_partial_mixed",
+      "question_code": "BD-AUTH01",
+      "language": "mixed",
+      "tier": "partial_2_of_4",
+      "candidate_turn": "أخزن password كـ salted hash وما أسجلهاش في logs. كمان أتحقق من signature وexpiry بتوع الtoken قبل ما أقبل الطلب.",
+      "expected_met_anchors": ["password_storage", "token_validation"],
+      "expected_missing_anchors": ["authorization_least_privilege", "abuse_defense_audit"]
+    },
+    {
+      "id": "bd_test_strong_mixed",
+      "question_code": "BD-TEST01",
+      "language": "mixed",
+      "tier": "strong_4_of_4",
+      "candidate_turn": "أبدأ unit tests لمنطق الدفع وintegration tests لحدود الـ provider، وأضيف contract test للـ callbacks. أعمل fault injection لسيناريو timeout وبعده retry أو callback مكرر، وأتأكد إن النتيجة ما تتكرر. أراقب duplicate rate وerror rate بتنبيه من غير أي payment secrets في logs، وأطلق تدريجي بـ feature flag مع rollback وخطة reconcile للسجلات.",
+      "expected_met_anchors": ["test_layers", "failure_injection", "observability_slo", "rollout_recovery"],
+      "expected_missing_anchors": []
+    },
+    {
+      "id": "bd_test_partial_en",
+      "question_code": "BD-TEST01",
+      "language": "en",
+      "tier": "partial_2_of_4",
+      "candidate_turn": "I would add unit tests for the payment decision logic and integration tests around the provider client. I would simulate a timeout followed by a retry to make sure the failure path is covered.",
+      "expected_met_anchors": ["test_layers", "failure_injection"],
+      "expected_missing_anchors": ["observability_slo", "rollout_recovery"]
+    }
+  ]
+}

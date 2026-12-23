@@ -1,0 +1,78 @@
+{
+  "job_id": "marketing_specialist",
+  "synthetic": true,
+  "dialogues": [
+    {
+      "id": "ms_campaign_strong_mixed",
+      "question_code": "MS-CAMP01",
+      "language": "mixed",
+      "tier": "strong_4_of_4",
+      "candidate_turn": "أول حاجة أحدد conversion المقصود والـ qualified lead مع فريق المبيعات، وأراجع الجمهور. أبص على budget pacing وbid strategy وهل في delivery limitation. بعد كده أختبر creative واحد أو landing page بفرضية واضحة، مش أغير كل حاجة مرة واحدة. أقيس CPL مع جودة العميل في CRM خلال فترة مناسبة، وأحدد threshold وnext action قبل ما أوسع الإنفاق.",
+      "expected_met_anchors": ["objective_audience", "budget_bidding", "creative_test", "optimization_guardrails"],
+      "expected_missing_anchors": []
+    },
+    {
+      "id": "ms_campaign_partial_en",
+      "question_code": "MS-CAMP01",
+      "language": "en",
+      "tier": "partial_2_of_4",
+      "candidate_turn": "I would confirm the campaign objective and target audience first. Then I would review budget pacing and whether the bid strategy is limiting delivery.",
+      "expected_met_anchors": ["objective_audience", "budget_bidding"],
+      "expected_missing_anchors": ["creative_test", "optimization_guardrails"]
+    },
+    {
+      "id": "ms_copy_strong_ar",
+      "question_code": "MS-COPY01",
+      "language": "ar",
+      "tier": "strong_4_of_4",
+      "candidate_turn": "أبدأ باحتياج الشاب اللي عايز ينظم مصاريفه وأوضح فائدة واحدة من غير وعد مضمون بتوفير مبلغ معين. أكتب hook قصير يناسب شكل الإعلان على المنصة، وبعدها أصيغ النسخة المصرية الطبيعية والنسخة الإنجليزية كل واحدة بصوتها، مش ترجمة حرفية. أختم بدعوة واضحة لتجربة التطبيق وأراجع أي ادعاء عن الرسوم أو النتائج مع معلومات المنتج.",
+      "expected_met_anchors": ["audience_value", "platform_fit", "bilingual_localization", "cta_compliance"],
+      "expected_missing_anchors": []
+    },
+    {
+      "id": "ms_copy_weak_ar",
+      "question_code": "MS-COPY01",
+      "language": "ar",
+      "tier": "weak_0_of_4",
+      "candidate_turn": "هكتب نفس الكلام بالعربي والإنجليزي وأحط صورة حلوة وخلاص.",
+      "expected_met_anchors": [],
+      "expected_missing_anchors": ["audience_value", "platform_fit", "bilingual_localization", "cta_compliance"]
+    },
+    {
+      "id": "ms_analytics_strong_en",
+      "question_code": "MS-AN01",
+      "language": "en",
+      "tier": "strong_4_of_4",
+      "candidate_turn": "I would first align the conversion event, attribution window, click versus view rules, and reporting timezone. Then I would check pixel and tag firing for missing or duplicate purchase events and compare to the order source. I would break the gap down by campaign, device, and landing page over the same dates. I would report the caveat, avoid treating either platform total as exact truth yet, and recommend a focused verification before changing spend.",
+      "expected_met_anchors": ["attribution_definition", "metric_quality", "segment_compare", "recommendation"],
+      "expected_missing_anchors": []
+    },
+    {
+      "id": "ms_analytics_partial_mixed",
+      "question_code": "MS-AN01",
+      "language": "mixed",
+      "tier": "partial_2_of_4",
+      "candidate_turn": "أراجع attribution window وتعريف purchase event والtimezone الأول. كمان أفحص الـ pixel لو بيسجل الحدث مرتين أو في events ناقصة.",
+      "expected_met_anchors": ["attribution_definition", "metric_quality"],
+      "expected_missing_anchors": ["segment_compare", "recommendation"]
+    },
+    {
+      "id": "ms_social_strong_mixed",
+      "question_code": "MS-SOC01",
+      "language": "mixed",
+      "tier": "strong_4_of_4",
+      "candidate_turn": "أعمل content calendar ب cadence نقدر نستمر عليه، وأظبط format حسب المنصة والجمهور. أراجع أسئلة الناس وsearch intent عشان أختار topics وكلمات مناسبة من غير حشو. لو جت شكوى فيها بيانات حساب، أرد بشكل محترم وأنقل التفاصيل لقناة خاصة. بعد شهر أراجع organic reach وengagement والزيارات، وأعدل الموضوعات والجدول حسب النتيجة.",
+      "expected_met_anchors": ["calendar_platform_fit", "search_intent", "community_response", "measurement_improvement"],
+      "expected_missing_anchors": []
+    },
+    {
+      "id": "ms_social_partial_en",
+      "question_code": "MS-SOC01",
+      "language": "en",
+      "tier": "partial_2_of_4",
+      "candidate_turn": "I would build a manageable calendar for each platform and use the actual questions people ask to choose useful topics and search terms.",
+      "expected_met_anchors": ["calendar_platform_fit", "search_intent"],
+      "expected_missing_anchors": ["community_response", "measurement_improvement"]
+    }
+  ]
+}

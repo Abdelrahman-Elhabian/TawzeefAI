@@ -58,6 +58,64 @@
         "communicate_and_guard"
       ],
       "expected_missing_anchors": []
+    },
+    {
+      "id": "da_dlg_metrics_strong_en",
+      "question_code": "DA-M01",
+      "language": "en",
+      "tier": "strong_4_of_4",
+      "candidate_turn": "I would define the active event, unique customer grain, and whether the window is a calendar month or rolling 30 days. I would agree on exclusions such as test and internal accounts, publish one canonical view with a named metric owner, then show both teams the numerical bridge between their current definitions and explain the historical impact.",
+      "expected_met_anchors": [
+        "explicit_formula_grain",
+        "exclusions_edge_cases",
+        "source_of_truth",
+        "reconcile_tradeoff"
+      ],
+      "expected_missing_anchors": []
+    },
+    {
+      "id": "da_dlg_metrics_partial_mixed",
+      "question_code": "DA-M01",
+      "language": "mixed",
+      "tier": "partial_2_of_4",
+      "candidate_turn": "أحدد numerator وdenominator والـ time window بوضوح، وأستبعد test accounts والـ internal users قبل الحساب.",
+      "expected_met_anchors": [
+        "explicit_formula_grain",
+        "exclusions_edge_cases"
+      ],
+      "expected_missing_anchors": [
+        "source_of_truth",
+        "reconcile_tradeoff"
+      ]
+    },
+    {
+      "id": "da_dlg_explanation_strong_msa",
+      "question_code": "DA-E01",
+      "language": "ar",
+      "tier": "strong_4_of_4",
+      "candidate_turn": "الخلاصة إن تأخير التوصيل زاد ١٨٪ الأسبوع ده، ومعظم الزيادة جاية من منطقتين في القاهرة مقارنة بمتوسط الأسبوع السابق. أنصح بإعادة توزيع السائقين مؤقتاً في ساعات الذروة ومراجعة أثر ذلك غداً. أعرض بطاقة المؤشر واتجاهاً أسبوعياً بسيطاً، وأوضح أن بيانات يوم الجمعة ما زالت ناقصة.",
+      "expected_met_anchors": [
+        "headline_first",
+        "drivers_with_numbers",
+        "actionable_recommendation",
+        "visual_clarity_caveats"
+      ],
+      "expected_missing_anchors": []
+    },
+    {
+      "id": "da_dlg_explanation_partial_en",
+      "question_code": "DA-E01",
+      "language": "en",
+      "tier": "partial_2_of_4",
+      "candidate_turn": "The main point is that delivery delays increased this week, especially in two areas. I would compare each area's change with last week's baseline and show the difference as a percentage.",
+      "expected_met_anchors": [
+        "headline_first",
+        "drivers_with_numbers"
+      ],
+      "expected_missing_anchors": [
+        "actionable_recommendation",
+        "visual_clarity_caveats"
+      ]
     }
   ]
 }

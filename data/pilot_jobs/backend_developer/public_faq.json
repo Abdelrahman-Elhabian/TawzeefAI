@@ -1,0 +1,42 @@
+[
+  {
+    "id": "bd_faq_01",
+    "topic": "role_scope",
+    "question_en": "What does the Backend Developer work on?",
+    "question_ar": "ما طبيعة عمل مطور الباك إند؟",
+    "answer_en": "The role builds and maintains services and REST APIs, works with relational data, and supports reliable releases through testing and clear documentation.",
+    "answer_ar": "تعمل الوظيفة على بناء الخدمات وواجهات REST وصيانتها، والتعامل مع البيانات العلائقية، ودعم الإصدارات الموثوقة بالاختبارات والتوثيق الواضح."
+  },
+  {
+    "id": "bd_faq_02",
+    "topic": "languages",
+    "question_en": "Is experience with one specific programming language required?",
+    "question_ar": "هل الخبرة بلغة برمجة محددة شرط أساسي؟",
+    "answer_en": "The role values backend programming experience in languages such as Python, Java, Node.js, C#, .NET, or Go. The exact tools used by a team can vary.",
+    "answer_ar": "تقدّر الوظيفة خبرة برمجة الباك إند بلغات مثل Python أو Java أو Node.js أو C# أو .NET أو Go، وقد تختلف الأدوات المستخدمة من فريق إلى آخر."
+  },
+  {
+    "id": "bd_faq_03",
+    "topic": "experience",
+    "question_en": "What experience level is described for this opening?",
+    "question_ar": "ما مستوى الخبرة المذكور لهذه الوظيفة؟",
+    "answer_en": "This opening is described as a mid-level role, with around two or more years of relevant experience listed in the job description.",
+    "answer_ar": "وُصفت هذه الوظيفة بأنها متوسطة المستوى، ويذكر الوصف خبرة ذات صلة تقارب سنتين أو أكثر."
+  },
+  {
+    "id": "bd_faq_04",
+    "topic": "interview_language",
+    "question_en": "May I answer interview questions in Arabic or English?",
+    "question_ar": "هل يمكنني الإجابة عن أسئلة المقابلة بالعربية أو الإنجليزية؟",
+    "answer_en": "You may answer in Arabic, English, or a natural mix of both. Explain your reasoning in the way that lets you communicate it most clearly.",
+    "answer_ar": "يمكنك الإجابة بالعربية أو الإنجليزية أو المزج الطبيعي بينهما. اشرح طريقة تفكيرك باللغة التي تساعدك على توصيلها بوضوح."
+  },
+  {
+    "id": "bd_faq_05",
+    "topic": "technical_focus",
+    "question_en": "Which technical areas are relevant to this role?",
+    "question_ar": "ما المجالات التقنية المرتبطة بهذه الوظيفة؟",
+    "answer_en": "Relevant areas include web-service interfaces, relational databases, account access, automated testing, and reliable services.",
+    "answer_ar": "تشمل المجالات ذات الصلة واجهات خدمات الويب وقواعد البيانات العلائقية والوصول إلى الحسابات والاختبارات الآلية والخدمات الموثوقة."
+  }
+]

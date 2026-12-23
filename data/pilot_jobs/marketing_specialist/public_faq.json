@@ -1,0 +1,42 @@
+[
+  {
+    "id": "ms_faq_01",
+    "topic": "role_scope",
+    "question_en": "What are the main responsibilities of this marketing role?",
+    "question_ar": "ما المسؤوليات الرئيسية لوظيفة التسويق هذه؟",
+    "answer_en": "The role plans and improves paid advertising, writes Arabic and English content, tracks results, and supports social channels.",
+    "answer_ar": "تخطط الوظيفة الإعلانات الممولة وتحسنها، وتكتب محتوى بالعربية والإنجليزية، وتتابع النتائج، وتدعم قنوات التواصل الاجتماعي."
+  },
+  {
+    "id": "ms_faq_02",
+    "topic": "channels",
+    "question_en": "Which digital channels are mentioned for this opening?",
+    "question_ar": "ما القنوات الرقمية المذكورة لهذه الوظيفة؟",
+    "answer_en": "The job description mentions digital advertising on Meta, Google, and TikTok, along with social publishing and search-related work.",
+    "answer_ar": "يذكر وصف الوظيفة الإعلان الرقمي على Meta وGoogle وTikTok، إلى جانب النشر الاجتماعي والعمل المرتبط بالبحث."
+  },
+  {
+    "id": "ms_faq_03",
+    "topic": "language",
+    "question_en": "Does the role involve both Arabic and English writing?",
+    "question_ar": "هل تتضمن الوظيفة الكتابة بالعربية والإنجليزية؟",
+    "answer_en": "Yes. The described responsibilities include Arabic and English copy for advertisements and social posts.",
+    "answer_ar": "نعم. تشمل المسؤوليات المذكورة كتابة محتوى عربي وإنجليزي للإعلانات والمنشورات الاجتماعية."
+  },
+  {
+    "id": "ms_faq_04",
+    "topic": "experience",
+    "question_en": "What experience level is described for this opening?",
+    "question_ar": "ما مستوى الخبرة المذكور لهذه الوظيفة؟",
+    "answer_en": "This opening is described as a mid-level role, with around two or more years of relevant experience listed in the job description.",
+    "answer_ar": "وُصفت هذه الوظيفة بأنها متوسطة المستوى، ويذكر الوصف خبرة ذات صلة تقارب سنتين أو أكثر."
+  },
+  {
+    "id": "ms_faq_05",
+    "topic": "interview_language",
+    "question_en": "May I answer interview questions in Arabic or English?",
+    "question_ar": "هل يمكنني الإجابة عن أسئلة المقابلة بالعربية أو الإنجليزية؟",
+    "answer_en": "You may answer in Arabic, English, or a natural mix of both. Use examples from your own work when helpful.",
+    "answer_ar": "يمكنك الإجابة بالعربية أو الإنجليزية أو المزج الطبيعي بينهما. استخدم أمثلة من عملك عندما يكون ذلك مفيداً."
+  }
+]

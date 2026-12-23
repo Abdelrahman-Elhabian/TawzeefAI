@@ -1,0 +1,39 @@
+{
+  "job_id": "marketing_specialist",
+  "purpose": "Domain vocabulary biasing for multilingual speech recognition only; contains no answer keys or rubric hints.",
+  "terms_en": [
+    "digital marketing",
+    "Meta Ads",
+    "Facebook Ads",
+    "Instagram",
+    "Google Ads",
+    "TikTok",
+    "paid social",
+    "impressions",
+    "reach",
+    "frequency",
+    "GA4",
+    "Google Analytics",
+    "SEO",
+    "CRM",
+    "social media",
+    "content",
+    "post"
+  ],
+  "terms_ar": [
+    "تسويق رقمي",
+    "إعلانات ميتا",
+    "إعلانات فيسبوك",
+    "إنستغرام",
+    "إعلانات جوجل",
+    "تيك توك",
+    "انطباعات",
+    "وصول",
+    "معدل التكرار",
+    "تحليلات جوجل",
+    "تحسين محركات البحث",
+    "منصات التواصل الاجتماعي",
+    "محتوى",
+    "منشور"
+  ]
+}
