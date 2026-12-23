@@ -1,6 +1,6 @@
 # TawzeefAI v1.0 — Handoff & Checkpoint Log
 
-> **Last updated:** 2026-12-23 (Batch 1D complete; ready for Batch 2A)
+> **Last updated:** 2026-12-23 (Batch 2A complete)
 > **Branch:** `main`
 > **Prior checkpoint commits:** `eb15ecd` (`app/db/models/`), `1e199a8` (Batch 1A), `b5e8ad8` (Step 1), `ef2a379` (base)
 
@@ -69,27 +69,61 @@ Validation:
 - `data/config/`, `data/handbook/`, `data/hire_patterns/`
 - `docs/AUDIT_AND_MIGRATION_PLAN.md`, `evaluation/`
 
-## 4. Remaining Micro-Batch Roadmap
+## 4. Batch 2A — UI Foundation, Auth, Candidate Portal & Interview Studio (Complete)
+
+- Added the zero-build-step FastAPI-served `ui/` shell, responsive light/dark design system, RTL/LTR switching, accessible DOM/modal/toast helpers, and English/Arabic UI strings.
+- Added same-origin API calls with in-memory CSRF and idempotency headers; auth uses the server-managed HttpOnly session cookie and requires sign-in again when a restored session lacks an in-memory CSRF token.
+- Added candidate job browsing/details, explicit CV consent, PDF/DOCX upload errors and manual-entry fallback, public-status-only application timeline, and local-time slot booking with conflict refresh.
+- Added interview consent and checklist (including a local-only typing check), zero-penalty text mode, microphone test, AudioWorklet PCM16 capture/resampling, first-frame WebSocket ticket auth, transcript review/confirmation, side-question pause/resume, rebooking/recovery, and accessible text-size controls.
+- Candidate-facing content uses safe DOM text APIs; secret scores, HR notes, and hiring decisions are not exposed in the portal.
+
+Implementation commits:
+- `97cc9cc` (`feat(ui): add candidate portal and interview studio`)
+- `370d528` (`fix(ui): harden voice capture and focus management`)
+
+Exact files changed:
+- `ui/index.html`
+- `ui/css/tokens.css`
+- `ui/css/app.css`
+- `ui/js/api.js`
+- `ui/js/i18n.js`
+- `ui/js/dom.js`
+- `ui/js/app.js`
+- `ui/js/auth.js`
+- `ui/js/candidate.js`
+- `ui/js/interview_voice.js`
+- `ui/assets/pcm16_worklet.js`
+- `docs/HANDOFF.md`
+
+Validation:
+- UI source/security and contract validator: **PASS** — no inline scripts, event handlers, or styles; no browser storage, raw HTML sinks, external URLs/CDNs, or WebSocket-ticket query strings; all 35 API references match reviewed router contracts; 196 English/Arabic translation keys match, and all 136 literal UI translation references resolve.
+- Browser smoke test: **PASS** — modules loaded, Arabic RTL toggle and login route rendered; mocked text-interview flow covered consent, typing check, turn confirmation with `Idempotency-Key`, question progression, side-question pause banner, and resume.
+- AudioWorklet browser probe: **PASS** — a 48 kHz `AudioContext` emitted exact 1,600-sample (100 ms at 16 kHz) frames.
+- `git diff --check`: **PASS**.
+- `node --check`: **not run** — Node.js is unavailable in the environment. The browser loaded and exercised the ES modules and AudioWorklet instead.
+- Browser flow used mocked same-origin API responses; no FastAPI/PostgreSQL runtime integration was run. No backend files were changed, so backend compile checks were not applicable.
+
+## 5. Remaining Micro-Batch Roadmap
 
 - [x] **Step 1:** Sanity check + initial `docs/HANDOFF.md` (`b5e8ad8`)
 - [x] **Batch 1A:** `app/main.py`, `interviews.py`, `ws_live.py`, `rag.py` (`1e199a8`)
 - [x] **Batch 1C (completed early):** `app/db/models/` (33 tables + `.gitignore` `/models/` fix + `ws_live.py` `label_en` fix) (`eb15ecd`)
 - [x] **Batch 1B:** `hr.py`, `admin.py`, `auditor.py`, wired `app/main.py`, `manage.py`, `Dockerfile`, `docker-compose.yml`, `deploy/`
 - [x] **Batch 1D:** Three bilingual pilot-job data bundles and static validation (completed 2026-12-23).
-- [ ] **Batch 2A:** `ui/` shell + Auth + Candidate Portal + AI Interview Studio (`AudioWorklet` + WS + RTL/LTR).
+- [x] **Batch 2A:** `ui/` shell + Auth + Candidate Portal + AI Interview Studio (`AudioWorklet` + WS + RTL/LTR) (`97cc9cc`, `370d528`).
 - [ ] **Batch 2B:** `ui/` Employee Policy Assistant + HR Workspace + Question Bank Studio + Admin & Auditor views.
 - [ ] **Batch 3A:** `tests/` legacy port + 3 pilot jobs E2E + ASVS 5.0 security/RBAC/trigger/worker tests.
 - [ ] **Batch 3B:** `evaluation/` runnable scripts + `.github/workflows/ci.yml` + `README.md` + `THIRD_PARTY_NOTICES.md` + remaining `docs/`.
 
-## 5. Next Handoff Prompt (Batch 2A: `ui/` Part 1)
+## 6. Next Handoff Prompt (Batch 2B: `ui/`)
 
 ```text
 Continue building TawzeefAI v1.0 in Abdelrahman-Elhabian/TawzeefAI.
 
-Read docs/HANDOFF.md first and preserve the existing backend and PostgreSQL 16 + pgvector architecture. Do not rewrite routers, app/db/models/, or manage.py. Do not inspect data/cvs/, data/bias/, data/catalogue_jobs/, or data/knowledge/.
+Read docs/HANDOFF.md first. Preserve the existing backend and PostgreSQL 16 + pgvector architecture. Do not rewrite routers, app/db/models/, or manage.py. Do not inspect data/cvs/, data/bias/, data/catalogue_jobs/, or data/knowledge/. Do not modify data/ unless fixing a verified integration bug.
 
-Batch 2A ONLY:
-Build the `ui/` application shell, authentication flow, Candidate Portal, and AI Interview Studio. The interview studio must support microphone capture with AudioWorklet, the existing WebSocket live-interview contract, and correct RTL/LTR behavior for Arabic and English. Follow existing API contracts and candidate-facing accessibility and consent flows; do not make automated hiring decisions.
+Batch 2B ONLY:
+Continue the existing zero-build-step `ui/` application. Implement the Employee Policy Assistant, HR Workspace, Question Bank Studio, and Admin & Auditor views using the exact reviewed backend API contracts. Preserve strict CSP compatibility, same-origin HttpOnly-cookie auth with in-memory CSRF, safe DOM text rendering, Arabic RTL/English LTR behavior, accessibility, and role-based access. Do not expose secret rubrics, internal policy material to candidates, raw PII, or automated hiring decisions.
 
-Update docs/HANDOFF.md with exact files, validation results, and remaining roadmap; run the applicable UI checks; commit and push to the active branch. STOP after Batch 2A.
+Update docs/HANDOFF.md with exact files, commit hash, validation results, and the remaining Batch 3A/3B roadmap. Run applicable UI checks, commit and push to origin/main, and STOP after Batch 2B.
 ```
