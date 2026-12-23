@@ -1,6 +1,6 @@
 # TawzeefAI v1.0 — Handoff & Checkpoint Log
 
-> **Last updated:** 2026-12-23 (Batch 2B complete)
+> **Last updated:** 2026-12-23 (Batch 3B complete)
 > **Branch:** `main`
 > **Prior checkpoint commits:** `e9788f4` (Batch 2B UI), `c2188da` (Batch 2A checkpoint), `370d528` (Batch 2A hardening), `97cc9cc` (Batch 2A UI), `4e29940` (Batch 1D), `f7f7e94` (Batch 1B), `eb15ecd` (`app/db/models/`), `1e199a8` (Batch 1A), `b5e8ad8` (Step 1), `ef2a379` (base)
 
@@ -143,7 +143,7 @@ Validation:
 - [x] **Batch 2A:** `ui/` shell + Auth + Candidate Portal + AI Interview Studio (`AudioWorklet` + WS + RTL/LTR) (`97cc9cc`, `370d528`).
 - [x] **Batch 2B:** `ui/` Employee Policy Assistant + HR Workspace + Question Bank Studio + Admin & Auditor views (`e9788f4`).
 - [x] **Batch 3A:** `tests/` legacy port + 3 pilot jobs E2E + ASVS 5.0 security/RBAC/trigger/worker tests (`e41dcb3`).
-- [ ] **Batch 3B:** `evaluation/` runnable scripts + `.github/workflows/ci.yml` + `README.md` + `THIRD_PARTY_NOTICES.md` + remaining `docs/`.
+- [x] **Batch 3B:** `evaluation/` runnable scripts + `.github/workflows/ci.yml` + `README.md` + `THIRD_PARTY_NOTICES.md` + remaining `docs/` (`c1ebb6a`).
 
 ## 7. Batch 3A — Legacy, Pilot E2E & Security Tests (Complete)
 
@@ -174,15 +174,36 @@ Validation:
 - `git diff --check`: **PASS**.
 - PostgreSQL 16 + pgvector migration/API/trigger/worker runtime: **not verified**; Docker CLI is present but its daemon is unavailable, and no test database URL is configured. Integration tests require a dedicated database whose name begins `test_` or ends `_test`/`_tests`.
 
-## 8. Next Handoff Prompt (Batch 3B: Evaluation, CI & Docs)
+## 8. Batch 3B — Evaluation, CI & Documentation (Complete)
 
-```text
-Continue building TawzeefAI v1.0 in Abdelrahman-Elhabian/TawzeefAI.
+- Added `evaluation/run.py`, a deterministic synthetic-only smoke benchmark. It checks ranking and policy fixture integrity, exercises the CV rubric on three synthetic profiles, and demonstrates the illustrative masking control. It does not read candidate CV, bias, catalogue-job, or knowledge-corpus directories and does not claim production model or retrieval quality.
+- Added PostgreSQL 16 + pgvector GitHub Actions CI for focused Ruff checks, compilation, tests, and the synthetic evaluator.
+- Added project setup and usage guidance, API contracts, an ASVS 5.0 implementation checklist, Ubuntu deployment guidance, and third-party notices.
+- Corrected Compose database URL handling so host-run commands use `localhost` while API/worker containers use the `db` service hostname. Declared `email-validator`, required by the existing `EmailStr` schema.
 
-Read docs/HANDOFF.md first. Preserve the existing PostgreSQL 16 + pgvector architecture, completed UI, and Batch 3A tests. Do not inspect or copy personal data from data/cvs/, data/bias/, data/catalogue_jobs/, or data/knowledge/. Do not modify data/.
+Implementation commit: `c1ebb6a` (`feat: add Batch 3B evaluation and CI docs`).
 
-Batch 3B ONLY:
-Complete runnable evaluation scripts, `.github/workflows/ci.yml`, `README.md`, `THIRD_PARTY_NOTICES.md`, and remaining directly related documentation. Use synthetic fixtures only; do not read restricted data directories. Keep evaluation results clearly labeled as synthetic and never access candidate CVs or restricted knowledge data.
+Exact implementation files changed:
+- `.env.example`
+- `.github/workflows/ci.yml`
+- `README.md`
+- `THIRD_PARTY_NOTICES.md`
+- `docker-compose.yml`
+- `docs/API_CONTRACTS.md`
+- `docs/LOCAL_DEPLOYMENT_UBUNTU.md`
+- `docs/SECURITY_CHECKLIST_ASVS5.md`
+- `evaluation/run.py`
+- `requirements.txt`
 
-Update docs/HANDOFF.md with exact files, commit hash, validation results, and final roadmap. Run applicable checks, commit changes, and STOP after Batch 3B.
-```
+Checkpoint file updated: `docs/HANDOFF.md`.
+
+Validation:
+- `python -m pytest -ra`: **9 passed, 4 skipped**. PostgreSQL-gated tests were skipped because `TAWZEEFAI_TEST_DATABASE_URL` is not configured.
+- Focused Ruff check over changed backend surfaces, tests, and `evaluation/run.py`: **PASS**.
+- `python -m compileall -q app tests evaluation`: **PASS**.
+- `python manage.py eval-all`: **PASS** — validated 16 ranking records, 50 handbook QA cases, 97 policy questions, and 88 bilingual paraphrases; synthetic CV ranking was strong > partial > weak; the illustrative masking control's score spread changed from 6 to 0.
+- Docker Compose configuration and CI YAML parsing: **PASS**.
+- `git diff --check`: **PASS**.
+- PostgreSQL 16 + pgvector runtime integration remains unverified locally: no dedicated test database URL is configured and the Docker daemon is unavailable. The CI workflow provisions the database service for those tests.
+
+Final roadmap: **Batches 1A–1D, 2A–2B, and 3A–3B are complete.** Production deployment hardening and real PostgreSQL integration verification remain operator/CI checks, not unfinished implementation batches.
