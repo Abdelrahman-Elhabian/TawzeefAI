@@ -1,8 +1,8 @@
 # TawzeefAI v1.0 — Handoff & Checkpoint Log
 
-> **Last updated:** 2026-12-23 (Batch 2A complete)
+> **Last updated:** 2026-12-23 (Batch 2B complete)
 > **Branch:** `main`
-> **Prior checkpoint commits:** `eb15ecd` (`app/db/models/`), `1e199a8` (Batch 1A), `b5e8ad8` (Step 1), `ef2a379` (base)
+> **Prior checkpoint commits:** `e9788f4` (Batch 2B UI), `c2188da` (Batch 2A checkpoint), `370d528` (Batch 2A hardening), `97cc9cc` (Batch 2A UI), `4e29940` (Batch 1D), `f7f7e94` (Batch 1B), `eb15ecd` (`app/db/models/`), `1e199a8` (Batch 1A), `b5e8ad8` (Step 1), `ef2a379` (base)
 
 ## 1. Completed Work
 
@@ -103,7 +103,37 @@ Validation:
 - `node --check`: **not run** — Node.js is unavailable in the environment. The browser loaded and exercised the ES modules and AudioWorklet instead.
 - Browser flow used mocked same-origin API responses; no FastAPI/PostgreSQL runtime integration was run. No backend files were changed, so backend compile checks were not applicable.
 
-## 5. Remaining Micro-Batch Roadmap
+## 5. Batch 2B — Employee, HR, Question Bank, Admin & Auditor UI (Complete)
+
+- Added the bilingual Employee Policy Assistant using the employee/HR-only `/v1/rag/policy` scope and source citations.
+- Added the HR workspace for assigned-role dashboards, cursor-paginated masked rankings, separate CV/interview evidence, candidate inquiry replies, report overrides, revision-locked human decisions, and purpose-logged identity reveal.
+- Added the Question Bank Studio for bilingual questions, four-anchor primary rubrics, assigned-role coverage, draft/review/publish/retire lifecycle controls, major-flaw session interruption warning, and planner-scoped RAG lookup.
+- Added admin account/assignment controls, MFA setup and one-time recovery-code display, operations diagnostics, RAG rebuild enqueue, evaluation results, and retention overview; admin views do not expose hiring decisions or candidate reports.
+- Added read-only auditor chain verification, audit log and exports, checkpoints, deletion ledger, status history, and k-anonymous fairness aggregates.
+- Replaced Batch 2B placeholder navigation with role-checked views; all API-returned content is rendered through safe text nodes, and the views preserve Arabic RTL/English LTR behavior.
+
+Implementation commit: `e9788f4` (`feat(ui): add employee and admin workspaces`).
+
+Exact files changed:
+- `ui/css/app.css`
+- `ui/js/admin.js`
+- `ui/js/app.js`
+- `ui/js/auditor.js`
+- `ui/js/bank.js`
+- `ui/js/hr.js`
+- `ui/js/i18n.js`
+- `ui/js/policy.js`
+- `docs/HANDOFF.md`
+
+Validation:
+- Static endpoint/translation/security check: **PASS** — all 34 new API references match reviewed FastAPI routes; all literal UI strings resolve; English and Arabic each contain 431 keys; no duplicate keys, inline scripts or handlers, browser storage, external URLs/CDNs, or raw `innerHTML`.
+- Browser module smoke tests: **PASS** — all five new views rendered with mocked responses; policy Q&A rendered an answer and source, bank primary-question creation sent exactly four anchors and the in-memory CSRF header, HR decision sent both revision numbers, and admin user creation sent the expected role/account payload.
+- Locale check: **PASS** — Arabic policy view switched to RTL and retained `dir="auto"` for question text.
+- `git diff --check`: **PASS**.
+- `node --check`: **not run** — Node.js is unavailable; the browser loaded and exercised the ES modules instead.
+- No backend files changed; backend compilation and live PostgreSQL integration were not applicable to this batch.
+
+## 6. Remaining Micro-Batch Roadmap
 
 - [x] **Step 1:** Sanity check + initial `docs/HANDOFF.md` (`b5e8ad8`)
 - [x] **Batch 1A:** `app/main.py`, `interviews.py`, `ws_live.py`, `rag.py` (`1e199a8`)
@@ -111,19 +141,19 @@ Validation:
 - [x] **Batch 1B:** `hr.py`, `admin.py`, `auditor.py`, wired `app/main.py`, `manage.py`, `Dockerfile`, `docker-compose.yml`, `deploy/`
 - [x] **Batch 1D:** Three bilingual pilot-job data bundles and static validation (completed 2026-12-23).
 - [x] **Batch 2A:** `ui/` shell + Auth + Candidate Portal + AI Interview Studio (`AudioWorklet` + WS + RTL/LTR) (`97cc9cc`, `370d528`).
-- [ ] **Batch 2B:** `ui/` Employee Policy Assistant + HR Workspace + Question Bank Studio + Admin & Auditor views.
+- [x] **Batch 2B:** `ui/` Employee Policy Assistant + HR Workspace + Question Bank Studio + Admin & Auditor views (`e9788f4`).
 - [ ] **Batch 3A:** `tests/` legacy port + 3 pilot jobs E2E + ASVS 5.0 security/RBAC/trigger/worker tests.
 - [ ] **Batch 3B:** `evaluation/` runnable scripts + `.github/workflows/ci.yml` + `README.md` + `THIRD_PARTY_NOTICES.md` + remaining `docs/`.
 
-## 6. Next Handoff Prompt (Batch 2B: `ui/`)
+## 7. Next Handoff Prompt (Batch 3A: `tests/`)
 
 ```text
 Continue building TawzeefAI v1.0 in Abdelrahman-Elhabian/TawzeefAI.
 
-Read docs/HANDOFF.md first. Preserve the existing backend and PostgreSQL 16 + pgvector architecture. Do not rewrite routers, app/db/models/, or manage.py. Do not inspect data/cvs/, data/bias/, data/catalogue_jobs/, or data/knowledge/. Do not modify data/ unless fixing a verified integration bug.
+Read docs/HANDOFF.md first. Preserve the existing PostgreSQL 16 + pgvector architecture and the completed Batch 2A/2B UI. Do not rewrite routers, app/db/models/, or manage.py. Do not inspect or copy personal data from data/cvs/, data/bias/, data/catalogue_jobs/, or data/knowledge/. Do not modify data/.
 
-Batch 2B ONLY:
-Continue the existing zero-build-step `ui/` application. Implement the Employee Policy Assistant, HR Workspace, Question Bank Studio, and Admin & Auditor views using the exact reviewed backend API contracts. Preserve strict CSP compatibility, same-origin HttpOnly-cookie auth with in-memory CSRF, safe DOM text rendering, Arabic RTL/English LTR behavior, accessibility, and role-based access. Do not expose secret rubrics, internal policy material to candidates, raw PII, or automated hiring decisions.
+Batch 3A ONLY:
+Complete `tests/`: port applicable legacy tests, add end-to-end tests for all three pilot jobs, and cover ASVS 5.0 security/RBAC, PostgreSQL trigger invariants, and worker behavior. Use synthetic fixtures only; do not read restricted data directories. Run tests against PostgreSQL 16 + pgvector where available and clearly report unverified runtime coverage.
 
-Update docs/HANDOFF.md with exact files, commit hash, validation results, and the remaining Batch 3A/3B roadmap. Run applicable UI checks, commit and push to origin/main, and STOP after Batch 2B.
+Update docs/HANDOFF.md with exact files, commit hash, validation results, and the remaining Batch 3B roadmap. Run applicable checks, commit and push to origin/main, and STOP after Batch 3A.
 ```
