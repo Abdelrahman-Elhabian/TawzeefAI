@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>TawzeefAI</title>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/app.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main" data-i18n="skipToContent">Skip to content</a>
+    <div class="app-shell">
+      <header class="site-header">
+        <a class="brand" href="#/" aria-label="TawzeefAI home">
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <span class="brand-name">TawzeefAI</span>
+          <span class="brand-tagline" data-i18n="tagline">Human-centered hiring</span>
+        </a>
+        <nav class="primary-nav" id="primary-nav" aria-label="Primary navigation"></nav>
+        <div class="header-actions">
+          <button class="button button-quiet button-small" id="language-toggle" type="button" aria-label="Switch language">العربية</button>
+          <button class="button button-quiet button-small" id="theme-toggle" type="button" aria-pressed="false" data-i18n="themeLight">Light theme</button>
+          <span class="user-indicator" id="user-indicator" aria-live="polite"></span>
+          <div id="auth-actions"></div>
+        </div>
+      </header>
+      <div class="page-status" id="page-status" aria-live="polite" aria-atomic="true"></div>
+      <main id="main" class="main-content" tabindex="-1">
+        <div id="app-view"></div>
+      </main>
+      <footer class="site-footer">
+        <p data-i18n="footerDisclosure">AI supports structured review; people make hiring decisions.</p>
+        <span>© TawzeefAI</span>
+      </footer>
+      <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+      <div id="modal-root"></div>
+    </div>
+    <script type="module" src="/js/app.js"></script>
+  </body>
+</html>
