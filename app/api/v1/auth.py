@@ -198,10 +198,11 @@ def me(ctx: Annotated[AuthContext, Depends(get_auth)]):
 
 @router.post("/mfa/setup")
 def setup_mfa(ctx: Annotated[AuthContext, Depends(get_auth)], db: Annotated[Session, Depends(get_db)]):
+    if ctx.user.totp_enabled and not ctx.session.mfa_verified:
+        raise HTTPException(status_code=403, detail="mfa_verification_required")
     vault = get_vault()
     secret = generate_totp_secret()
     store_totp_secret(ctx.user, secret, vault)
-    ctx.user.totp_enabled = False
     ctx.user.totp_last_step = None
     log_event(db, action="mfa_setup_initiated", entity="user", entity_id=str(ctx.user.id), actor=ctx.user, commit=False)
     db.commit()
@@ -212,14 +213,27 @@ def setup_mfa(ctx: Annotated[AuthContext, Depends(get_auth)], db: Annotated[Sess
 
 
 @router.post("/mfa/confirm")
-def confirm_mfa(body: TOTPVerifyIn, ctx: Annotated[AuthContext, Depends(get_auth)], db: Annotated[Session, Depends(get_db)]):
+def confirm_mfa(
+    body: TOTPVerifyIn,
+    request: Request,
+    response: Response,
+    ctx: Annotated[AuthContext, Depends(get_auth)],
+    db: Annotated[Session, Depends(get_db)],
+):
     vault = get_vault()
     if not verify_totp_with_replay_guard(db, ctx.user, body.code, vault):
         raise HTTPException(status_code=400, detail="invalid_totp_code")
     ctx.user.totp_enabled = True
     recovery_codes = generate_recovery_codes(db, ctx.user, count=8)
     revoke_all_user_sessions(db, ctx.user.id)
-    issued = create_session(db, ctx.user, mfa_verified=True)
+    issued = create_session(
+        db,
+        ctx.user,
+        mfa_verified=True,
+        ip_address=client_ip(request),
+        user_agent=request.headers.get("user-agent", ""),
+    )
     log_event(db, action="mfa_enabled", entity="user", entity_id=str(ctx.user.id), actor=ctx.user, commit=False)
     db.commit()
+    _set_session_cookie(response, issued.raw_session_token)
     return {"totp_enabled": True, "recovery_codes": recovery_codes, "csrf_token": issued.raw_csrf_token}

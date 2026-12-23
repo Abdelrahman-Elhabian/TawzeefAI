@@ -100,6 +100,9 @@ def create_application(
     app = Application(candidate_id=ctx.user.id, job_id=job.job_id, job_version=job.version, status="applied")
     db.add(app)
     db.flush()
+    from app.db.models.identity import IdentityLink
+
+    db.add(IdentityLink(application_id=app.id, candidate_id=ctx.user.id))
     db.add(
         ConsentRecord(
             user_id=ctx.user.id,
@@ -271,8 +274,10 @@ def manual_cv_entry(
     app.status = "parsed"
     app.version += 1
     db.add(StatusHistory(entity_type="application", entity_id=app.id, old_status="applied", new_status="parsed", actor_id=ctx.user.id, actor_role=ctx.user.role, note="manual CV entry"))
+    queued = enqueue_job(db, "screen_cv", {"application_id": str(app.id)}, commit=False)
+    log_event(db, action="manual_cv_queued", entity="application", entity_id=str(app.id), actor=ctx.user, details={"job_queue_id": str(queued.id)}, commit=False)
     db.commit()
-    return {"application_id": str(app.id), "status": app.status, "parse_status": "parsed"}
+    return {"application_id": str(app.id), "status": app.status, "parse_status": "parsed", "job_id": str(queued.id), "queued": True}
 
 
 @router.post("/{application_id}/withdraw")

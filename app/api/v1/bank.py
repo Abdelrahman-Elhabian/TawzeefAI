@@ -190,13 +190,27 @@ def transition_question(
     if body.lifecycle == "retired":
         item.retired_reason = body.reason or "retired_by_hr"
         if body.major_flaw:
+            from app.db.models.applications import StatusHistory
+
             # Suspend any active sessions pinned to this retired flawed question!
             active_sessions = db.scalars(select(Interview).where(Interview.status.in_(("scheduled", "ready", "in_progress", "paused")))).all()
             qid_str = str(item.id)
             for s in active_sessions:
                 if any(step.get("primary_id") == qid_str for step in (s.question_plan_json or [])):
+                    old_status = s.status
                     s.status = "interrupted"
                     s.version += 1
+                    db.add(
+                        StatusHistory(
+                            entity_type="interview",
+                            entity_id=s.id,
+                            old_status=old_status,
+                            new_status="interrupted",
+                            actor_id=ctx.user.id,
+                            actor_role=ctx.user.role,
+                            note=f"pinned question {item.code} retired (major flaw)",
+                        )
+                    )
                     suspended += 1
     log_event(
         db,

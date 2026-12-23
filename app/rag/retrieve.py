@@ -97,9 +97,10 @@ def retrieve_scoped(
 
     # PostgreSQL 'simple' FTS query over expanded terms (top 10)
     q_terms = list(dict.fromkeys(s for g in groups for s in sorted(g)))
+    clean_terms = [t.replace("'", "") for t in q_terms if t.isalnum()]
     lex_rows = []
-    if q_terms and mode != "vector":
-        tsq = func.to_tsquery("simple", " | ".join(t.replace("'", "") for t in q_terms if t.isalnum()))
+    if clean_terms and mode != "vector":
+        tsq = func.to_tsquery("simple", " | ".join(clean_terms))
         lex_stmt = (
             select(KnowledgeChunk.id, func.ts_rank_cd(KnowledgeChunk.content_tsv, tsq).label("rank"))
             .join(KnowledgeDocument, KnowledgeDocument.id == KnowledgeChunk.document_id)
@@ -125,7 +126,12 @@ def retrieve_scoped(
         extra_rows = db.execute(
             select(KnowledgeChunk, KnowledgeDocument.version, (1.0 - KnowledgeChunk.embedding.cosine_distance(q_vec)))
             .join(KnowledgeDocument, KnowledgeDocument.id == KnowledgeChunk.document_id)
-            .where(KnowledgeChunk.id.in_(missing_ids))
+            .where(
+                KnowledgeChunk.id.in_(missing_ids),
+                KnowledgeChunk.audience == audience,
+                KnowledgeDocument.audience == audience,
+                KnowledgeDocument.lifecycle == "published",
+            )
         ).all()
         for row in extra_rows:
             chunks_by_id[row[0].id] = (row[0], int(row[1]), float(row[2] or 0.0))

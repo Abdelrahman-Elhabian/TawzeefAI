@@ -43,70 +43,84 @@ def _handle_screen_cv(job: JobQueueItem) -> None:
         app = db.get(Application, app_id)
         if app is None:
             raise ValueError("application_not_found")
-        if not app.cv_vault_ref or not app.cv_filename:
-            raise ValueError("cv_missing_in_vault")
-        blob_ref = app.cv_vault_ref
-        filename = app.cv_filename
-        sha = app.cv_sha256
-        job_id = app.job_id
-        dup = (
-            db.query(Application.id)
-            .filter(Application.job_id == job_id, Application.cv_sha256 == sha, Application.id != app_id)
-            .first()
-            is not None
-        )
-        raw_bytes = vault.get_bytes(blob_ref, aad=f"cv:{app_id}".encode())
+        if app.cv_vault_ref is None:
+            profile = db.get(CandidateProfile, app_id)
+            if profile is not None and profile.parse_status == "parsed" and profile.masked_json is not None:
+                ctx = load_screening_context(db, app_id, identity_values_for_leak_check={})
+                blob_ref = None
+            else:
+                raise ValueError("cv_missing_in_vault")
+        else:
+            if not app.cv_filename:
+                raise ValueError("cv_missing_in_vault")
+            blob_ref = app.cv_vault_ref
+            filename = app.cv_filename
+            sha = app.cv_sha256
+            job_id = app.job_id
+            dup = (
+                db.query(Application.id)
+                .filter(
+                    Application.job_id == job_id,
+                    Application.cv_sha256 == sha,
+                    Application.id != app_id,
+                    Application.deleted_at.is_(None),
+                )
+                .first()
+                is not None
+            )
+            raw_bytes = vault.get_bytes(blob_ref, aad=f"cv:{app_id}".encode())
     # DB session closed!
 
-    # Step B: Heavy isolated extraction & local rule-first parsing/masking (NO DB transaction held!)
-    extracted = extract_text(filename, raw_bytes, isolated=True)
-    # Pre-mask raw text before anything else touches it — raw PII NEVER leaves host!
-    _ = pre_mask_raw_text(extracted.text)
-    parsed = parse_cv_rules(extracted.text)
-    flags = sorted(set(parsed.flags) | set(extracted.flags) | set(detect_fake_cv_signals(extracted.text, parsed)) | ({"duplicate_cv"} if dup else set()))
-    parsed.flags = flags
-    masked = mask_pii(parsed)
+    if blob_ref is not None:
+        # Step B: Heavy isolated extraction & local rule-first parsing/masking (NO DB transaction held!)
+        extracted = extract_text(filename, raw_bytes, isolated=True)
+        # Pre-mask raw text before anything else touches it — raw PII NEVER leaves host!
+        _ = pre_mask_raw_text(extracted.text)
+        parsed = parse_cv_rules(extracted.text)
+        flags = sorted(set(parsed.flags) | set(extracted.flags) | set(detect_fake_cv_signals(extracted.text, parsed)) | ({"duplicate_cv"} if dup else set()))
+        parsed.flags = flags
+        masked = mask_pii(parsed)
 
-    identity_values = {
-        k: getattr(parsed, k)
-        for k in ("name", "email", "phone", "governorate", "date_of_birth", "marital_status", "military_status", "nationality", "religion", "gender")
-        if getattr(parsed, k)
-    }
-    identity_field_names = sorted(identity_values.keys())
+        identity_values = {
+            k: getattr(parsed, k)
+            for k in ("name", "email", "phone", "governorate", "date_of_birth", "marital_status", "military_status", "nationality", "religion", "gender")
+            if getattr(parsed, k)
+        }
+        identity_field_names = sorted(identity_values.keys())
 
-    # Encrypt original parsed PII inside vault outside plaintext DB columns
-    pii_obj = vault.put_json("pii", parsed.model_dump(mode="json"), aad=f"pii:{app_id}".encode())
+        # Encrypt original parsed PII inside vault outside plaintext DB columns
+        pii_obj = vault.put_json("pii", parsed.model_dump(mode="json"), aad=f"pii:{app_id}".encode())
 
-    # Step C: Short DB write to store parsed/masked profile + load screening context
-    with SessionLocal() as db:
-        app = db.get(Application, app_id)
-        if app is None:
-            raise ValueError("application_not_found")
-        profile = db.get(CandidateProfile, app_id) or CandidateProfile(application_id=app_id)
-        profile.parse_status = "parsed"
-        profile.masked_json = masked.model_dump(mode="json")
-        profile.pii_vault_ref = pii_obj.blob_ref
-        profile.pii_vault_key_id = pii_obj.key_id
-        profile.flags = flags
-        profile.identity_field_names = identity_field_names
-        profile.parser_used_llm = False
-        profile.parser_model = "rule_first_local"
-        db.add(profile)
-        old_status = app.status
-        app.status = "parsed"
-        app.version += 1
-        db.add(
-            StatusHistory(
-                entity_type="application",
-                entity_id=app.id,
-                old_status=old_status,
-                new_status="parsed",
-                actor_role="system",
-                note="cv extracted and 3-pass masked",
+        # Step C: Short DB write to store parsed/masked profile + load screening context
+        with SessionLocal() as db:
+            app = db.get(Application, app_id)
+            if app is None:
+                raise ValueError("application_not_found")
+            profile = db.get(CandidateProfile, app_id) or CandidateProfile(application_id=app_id)
+            profile.parse_status = "parsed"
+            profile.masked_json = masked.model_dump(mode="json")
+            profile.pii_vault_ref = pii_obj.blob_ref
+            profile.pii_vault_key_id = pii_obj.key_id
+            profile.flags = flags
+            profile.identity_field_names = identity_field_names
+            profile.parser_used_llm = False
+            profile.parser_model = "rule_first_local"
+            db.add(profile)
+            old_status = app.status
+            app.status = "parsed"
+            app.version += 1
+            db.add(
+                StatusHistory(
+                    entity_type="application",
+                    entity_id=app.id,
+                    old_status=old_status,
+                    new_status="parsed",
+                    actor_role="system",
+                    note="cv extracted and 3-pass masked",
+                )
             )
-        )
-        db.commit()
-        ctx = load_screening_context(db, app_id, identity_values_for_leak_check=identity_values)
+            db.commit()
+            ctx = load_screening_context(db, app_id, identity_values_for_leak_check=identity_values)
     # DB session closed BEFORE calling any LLM in the 6-agent orchestrator!
 
     # Step D: Run 6-agent orchestrator outside DB transaction

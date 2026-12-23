@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai.llm.provider import LLMError, LLMRouter, get_llm
-from app.db.models.applications import Application
+from app.db.models.applications import Application, StatusHistory
 from app.db.models.identity import HRJobAssignment, User
 from app.db.models.interviews import (
     CandidateInquiry,
@@ -273,13 +273,34 @@ def confirm_candidate_turn(
         if interview.current_step_index >= len(plan):
             ok, _ = can_transition_interview(interview.status, "completed", "system")
             if ok:
+                old_int_status = interview.status
                 interview.status = "completed"
                 interview.ended_at = now
                 completed = True
+                db.add(
+                    StatusHistory(
+                        entity_type="interview",
+                        entity_id=interview.id,
+                        old_status=old_int_status,
+                        new_status="completed",
+                        actor_role="system",
+                        note="all interview steps confirmed",
+                    )
+                )
             app = db.get(Application, interview.application_id)
             if app is not None and app.status == "interview":
                 app.status = "interviewed"
                 app.version += 1
+                db.add(
+                    StatusHistory(
+                        entity_type="application",
+                        entity_id=app.id,
+                        old_status="interview",
+                        new_status="interviewed",
+                        actor_role="system",
+                        note="interview completed",
+                    )
+                )
         else:
             next_prompt = get_current_prompt(db, interview)
 
@@ -334,6 +355,7 @@ def answer_candidate_side_question(
         sources_json=[{"doc": s.doc, "section": s.section, "version": s.version} for s in reply.sources],
     )
     db.add(inquiry)
+    db.flush()
     db.add(
         InterviewTurn(
             interview_id=interview.id,
