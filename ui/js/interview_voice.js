@@ -381,8 +381,9 @@ async function closeMicrophone() {
 
 function beginRecording() {
   if (!activeView?.socketReady || connection?.readyState !== WebSocket.OPEN) {
-    showMessage(activeView.root.querySelector("#voice-feedback"), t("disconnected"), "warning");
-    return;
+    if (activeView?.root) showMessage(activeView.root.querySelector("#voice-feedback"), t("disconnected"), "warning");
+    void closeMicrophone();
+    return false;
   }
   recording = true;
   audioMode = "voice";
@@ -391,6 +392,7 @@ function beginRecording() {
   setTurnStatus("turnListening", "listening");
   const talkButton = activeView.root.querySelector("#push-to-talk");
   if (talkButton) talkButton.setAttribute("aria-pressed", "true");
+  return true;
 }
 
 async function finishRecording() {
@@ -733,14 +735,26 @@ function installStudioHandlers(state, interviewId) {
   const root = activeView.root;
   const talk = root.querySelector("#push-to-talk");
   const errors = root.querySelector("#voice-feedback");
+  let pressRequested = false;
 
   const pressStart = async (event) => {
     event.preventDefault();
-    if (recording) return;
+    if (pressRequested || recording) return;
+    pressRequested = true;
     try {
+      if (!activeView.socketReady || connection?.readyState !== WebSocket.OPEN) {
+        showMessage(errors, t("disconnected"), "warning");
+        pressRequested = false;
+        return;
+      }
       await openMicrophone();
+      if (!pressRequested) {
+        await closeMicrophone();
+        return;
+      }
       beginRecording();
     } catch {
+      pressRequested = false;
       showMessage(errors, t("textFallback"), "warning");
       const editor = root.querySelector("#typed-answer");
       editor?.focus();
@@ -748,7 +762,8 @@ function installStudioHandlers(state, interviewId) {
   };
   const pressEnd = (event) => {
     if (event) event.preventDefault();
-    void finishRecording();
+    pressRequested = false;
+    if (recording) void finishRecording();
   };
   talk.addEventListener("pointerdown", async (event) => {
     talk.setPointerCapture?.(event.pointerId);
@@ -791,13 +806,14 @@ function installStudioHandlers(state, interviewId) {
       await finishRecording();
       return;
     }
-    if (connection?.readyState === WebSocket.OPEN) {
-      connection.send(JSON.stringify({ type: "barge_in", turn_seq: turnSequence }));
+    if (!activeView.socketReady || connection?.readyState !== WebSocket.OPEN) {
+      showMessage(errors, t("disconnected"), "warning");
+      return;
     }
+    connection.send(JSON.stringify({ type: "barge_in", turn_seq: turnSequence }));
     try {
       await openMicrophone();
-      beginRecording();
-      interruptButton.textContent = t("releaseToSend");
+      if (beginRecording()) interruptButton.textContent = t("releaseToSend");
     } catch {
       showMessage(errors, t("textFallback"), "warning");
     }
