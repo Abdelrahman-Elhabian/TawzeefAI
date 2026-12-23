@@ -80,7 +80,7 @@ def dispatch_outbox_batch(db: Session, *, limit: int = 20) -> dict[str, int]:
     cfg = get_settings()
     rows = db.scalars(
         select(OutboxMessage)
-        .where(OutboxMessage.status.in_(("pending", "failed_retryable")), OutboxMessage.next_attempt_at <= now)
+        .where(OutboxMessage.status.in_(("pending", "failed")), OutboxMessage.next_attempt_at <= now)
         .order_by(OutboxMessage.created_at.asc())
         .limit(limit)
         .with_for_update(skip_locked=True)
@@ -109,7 +109,7 @@ def dispatch_outbox_batch(db: Session, *, limit: int = 20) -> dict[str, int]:
                 row.status = "dead_letter"
                 stats["dead_letter"] += 1
             else:
-                row.status = "failed_retryable"
+                row.status = "failed"
                 row.next_attempt_at = now + timedelta(seconds=15 * (2 ** (row.attempts - 1)))
                 stats["retried"] += 1
     db.commit()

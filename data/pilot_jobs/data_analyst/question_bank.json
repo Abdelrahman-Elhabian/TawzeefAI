@@ -1,0 +1,664 @@
+{
+  "job_id": "data_analyst",
+  "bank_version": 1,
+  "rubric_version": 1,
+  "secret_rubric_notice": "INTERNAL ONLY: NEVER expose rubric_anchors to candidates, public_faq.json, or asr_glossary.json.",
+  "questions": [
+    {
+      "code": "DA-J03",
+      "skill_key": "sql_joins",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "primary",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": null,
+      "missing_anchor_key": null,
+      "text_en": "An orders table (one row per order) is LEFT JOINed to a payments table where a single order can have multiple split payments. After joining, SUM(orders.total) is suddenly higher than finance reports. Why did this happen, and how would you fix the query and verify the result?",
+      "text_ar": "لديك جدول orders (صف واحد لكل طلب) مربوط بـ LEFT JOIN مع جدول payments حيث يمكن للطلب الواحد أن يُسدد على أكثر من دفعة. بعد الربط أصبح SUM(orders.total) أعلى من تقرير المالية. ما سبب المشكلة، وكيف تعدّل الاستعلام وتتحقق من صحة النتيجة؟",
+      "rubric_anchors": [
+        {
+          "key": "diagnose_fanout",
+          "label_en": "Diagnoses 1-to-many join row duplication (fan-out)",
+          "label_ar": "يشخّص تضاعف الصفوف بسبب علاقة واحد-إلى-متعدد",
+          "description_en": "Explains that split payments create multiple rows per order_id, repeating orders.total during SUM aggregation.",
+          "description_ar": "يوضح أن الدفعات المتعددة تكرر نفس order_id وبالتالي تتكرر قيمة orders.total عند الجمع.",
+          "points": 25,
+          "keywords": ["duplicate", "one-to-many", "1-to-many", "fan-out", "multiple rows", "multiplied", "تضاعف", "تكرر", "أكثر من صف", "واحد إلى متعدد", "متكرر"]
+        },
+        {
+          "key": "pre_aggregate_or_cte",
+          "label_en": "Pre-aggregates payments before joining (CTE/subquery) or avoids summing order total post-join",
+          "label_ar": "يجمع جدول المدفوعات مسبقاً قبل الربط عبر CTE أو subquery",
+          "description_en": "Groups payments by order_id in a CTE or subquery first (or separates order-level and payment-level aggregations) to restore 1-row-per-order grain.",
+          "description_ar": "ينفذ GROUP BY order_id على جدول payments داخل CTE أو subquery أولاً للحفاظ على مستوى صف واحد لكل طلب.",
+          "points": 25,
+          "keywords": ["cte", "subquery", "group by order_id", "pre-aggregate", "before join", "distinct order", "تجميع مسبق", "قبل الربط", "استعلام فرعي", "مع كل طلب"]
+        },
+        {
+          "key": "handle_unpaid_nulls",
+          "label_en": "Handles unpaid/refunded orders and NULLs properly",
+          "label_ar": "يعالج الطلبات غير المدفوعة أو المسترجعة وقيم NULL",
+          "description_en": "Mentions LEFT JOIN retention of unpaid orders, COALESCE for NULL sums, or filtering failed/refunded payment statuses.",
+          "description_ar": "يذكر الحفاظ على الطلبات غير المدفوعة بـ LEFT JOIN واستخدام COALESCE لقيم NULL أو استبعاد الدفعات الفاشلة والمستردة.",
+          "points": 25,
+          "keywords": ["coalesce", "null", "unpaid", "refund", "failed", "status", "left join", "غير مدفوعة", "مسترد", "فاشلة", "فارغة"]
+        },
+        {
+          "key": "reconcile_counts",
+          "label_en": "Verifies row counts and reconciles totals against orders grain",
+          "label_ar": "يتحقق من عدد الصفوف ويطابق الإجمالي مع جدول الطلبات الأصلي",
+          "description_en": "Compares COUNT(*) vs COUNT(DISTINCT order_id) and reconciles SUM(total) before vs after the join against the source table or finance control total.",
+          "description_ar": "يقارن عدد الصفوف بـ COUNT DISTINCT order_id ويطابق الإجمالي قبل وبعد الربط مع المصدر الأصلي.",
+          "points": 25,
+          "keywords": ["count(*)", "count(distinct", "row count", "reconcile", "before and after", "sanity check", "عدد الصفوف", "مطابقة", "قبل وبعد", "التحقق"]
+        }
+      ]
+    },
+    {
+      "code": "DA-J03-P1",
+      "skill_key": "sql_joins",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "alternative",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-J03",
+      "missing_anchor_key": null,
+      "text_en": "Imagine joining an invoices table with a partial_receipts table where customers pay in installments. Your revenue dashboard doubled compared to accounting. Walk through the root cause, your SQL fix, edge cases to watch for, and how you would confirm accuracy.",
+      "text_ar": "تخيّل أنك ربطت جدول الفواتير invoices بجدول الدفعات الجزئية partial_receipts حيث يسدد العملاء على أقساط، فتضاعف رقم الإيرادات مقارنة بالحسابات. اشرح سبب الخطأ، والحل في SQL، والحالات الحدية، وكيف تتأكد من دقة الرقم.",
+      "rubric_anchors": [
+        {
+          "key": "diagnose_fanout",
+          "label_en": "Diagnoses 1-to-many join row duplication (fan-out)",
+          "label_ar": "يشخّص تضاعف الصفوف بسبب علاقة واحد-إلى-متعدد",
+          "description_en": "Explains installment rows duplicate each invoice row, inflating summed invoice amounts.",
+          "description_ar": "يوضح أن صفوف الأقساط تكرر صف الفاتورة وتضخم مجموع الفواتير.",
+          "points": 25,
+          "keywords": ["duplicate", "one-to-many", "1-to-many", "fan-out", "multiple rows", "multiplied", "تضاعف", "تكرر", "أكثر من صف", "متكرر"]
+        },
+        {
+          "key": "pre_aggregate_or_cte",
+          "label_en": "Pre-aggregates receipts before joining",
+          "label_ar": "يجمع الدفعات مسبقاً قبل الربط",
+          "description_en": "Aggregates receipts per invoice_id in a CTE/subquery before joining back to invoices.",
+          "description_ar": "يجمع جدول الدفعات لكل invoice_id داخل CTE قبل الربط بجدول الفواتير.",
+          "points": 25,
+          "keywords": ["cte", "subquery", "group by", "pre-aggregate", "before join", "تجميع مسبق", "قبل الربط", "استعلام فرعي"]
+        },
+        {
+          "key": "handle_unpaid_nulls",
+          "label_en": "Handles unpaid invoices and NULL/reversed receipts",
+          "label_ar": "يعالج الفواتير غير المسددة والقيم الفارغة والدفعات المعكوسة",
+          "description_en": "Retains unpaid invoices carefully, handles NULL sums with COALESCE, and filters reversed/failed receipts.",
+          "description_ar": "يحتفظ بالفواتير غير المسددة ويعالج NULL بـ COALESCE ويستبعد الدفعات الملغاة أو الفاشلة.",
+          "points": 25,
+          "keywords": ["coalesce", "null", "unpaid", "refund", "reversed", "failed", "status", "left join", "غير مدفوعة", "ملغاة", "مسترد"]
+        },
+        {
+          "key": "reconcile_counts",
+          "label_en": "Reconciles distinct counts and totals against source",
+          "label_ar": "يطابق الأعداد المميزة والإجمالي مع المصدر",
+          "description_en": "Verifies COUNT(*) equals COUNT(DISTINCT invoice_id) and matches total against standalone invoices table.",
+          "description_ar": "يتحقق أن COUNT(*) يساوي COUNT DISTINCT ويطابق الإجمالي مع جدول الفواتير المنفصل.",
+          "points": 25,
+          "keywords": ["count(*)", "count(distinct", "row count", "reconcile", "before and after", "عدد الصفوف", "مطابقة", "قبل وبعد"]
+        }
+      ]
+    },
+    {
+      "code": "DA-J03-F1",
+      "skill_key": "sql_joins",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-J03",
+      "missing_anchor_key": "diagnose_fanout",
+      "text_en": "What happens specifically to the number of rows for an order that has three payment attempts when you run that LEFT JOIN?",
+      "text_ar": "ماذا يحدث تحديداً لعدد الصفوف لطلب واحد له ثلاث محاولات دفع عند تنفيذ هذا الربط؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-J03-F2",
+      "skill_key": "sql_joins",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-J03",
+      "missing_anchor_key": "pre_aggregate_or_cte",
+      "text_en": "How would you restructure the SQL query so each order contributes its total exactly once while still showing total paid amount?",
+      "text_ar": "كيف تعيد هيكلة الاستعلام بحيث يُحتسب إجمالي كل طلب مرة واحدة فقط مع عرض إجمالي المبلغ المدفوع؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-J03-F3",
+      "skill_key": "sql_joins",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-J03",
+      "missing_anchor_key": "handle_unpaid_nulls",
+      "text_en": "What edge cases could affect your result for orders with no payments yet or with failed or refunded payment rows?",
+      "text_ar": "ما الحالات الحدية التي قد تؤثر على النتيجة للطلبات التي لم تُسدد بعد أو بها دفعات فاشلة أو مستردة؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-J03-F4",
+      "skill_key": "sql_joins",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-J03",
+      "missing_anchor_key": "reconcile_counts",
+      "text_en": "After rewriting the query, what concrete check would you run before publishing the dashboard numbers to finance?",
+      "text_ar": "بعد تعديل الاستعلام، ما الاختبار العملي الذي ستجريه قبل إرسال الأرقام لإدارة المالية؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-Q01",
+      "skill_key": "data_quality",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "primary",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": null,
+      "missing_anchor_key": null,
+      "text_en": "Sales reports a sudden 30% drop in daily signups on your dashboard this morning. How would you investigate whether this is a real business drop or a data quality issue before alerting leadership?",
+      "text_ar": "أبلغ فريق المبيعات عن هبوط مفاجئ بنسبة 30% في التسجيلات اليومية على لوحة المتابعة هذا الصباح. كيف تتحقق مما إذا كان الهبوط حقيقياً أم مشكلة في جودة البيانات قبل تصعيد الأمر للإدارة؟",
+      "rubric_anchors": [
+        {
+          "key": "check_freshness_pipeline",
+          "label_en": "Checks data freshness, ingestion lag, and pipeline failures",
+          "label_ar": "يتحقق من حداثة البيانات وتأخر التحديث وأعطال خطوط السحب",
+          "description_en": "Verifies last loaded timestamp, ETL job status, partial day cutoff, or timezone shifts.",
+          "description_ar": "يفحص آخر وقت تحديث وحالة مهمة ETL واكتمال اليوم وفرق المنطقة الزمنية.",
+          "points": 25,
+          "keywords": ["freshness", "pipeline", "etl", "timestamp", "timezone", "lag", "partial day", "حداثة", "تأخر", "خط البيانات", "المنطقة الزمنية", "تحديث"]
+        },
+        {
+          "key": "segment_source",
+          "label_en": "Segments the drop across dimensions (channel, platform, region)",
+          "label_ar": "يفصل الهبوط حسب الأبعاد مثل القناة والمنصة والمنطقة",
+          "description_en": "Breaks down signups by web/mobile/iOS/Android, traffic source, or event tracking version to isolate localized breaks.",
+          "description_ar": "يحلل الهبوط حسب المنصة أو قناة الاستقطاب أو البلد لعزل الخلل.",
+          "points": 25,
+          "keywords": ["segment", "breakdown", "channel", "platform", "region", "ios", "android", "tracking", "تقسيم", "قناة", "منصة", "منطقة", "تتبع"]
+        },
+        {
+          "key": "nulls_duplicates_schema",
+          "label_en": "Checks NULL rates, duplicates, and schema/tracking changes",
+          "label_ar": "يفحص نسب NULL والتكرار وتغييرات الـ schema",
+          "description_en": "Inspects source tables directly for missing fields, duplicate events, renamed columns, or recent app releases.",
+          "description_ar": "يفحص الجدول الخام للبحث عن قيم فارغة أو صفوف مكررة أو تغيير في أسماء الحقول أو إصدار جديد.",
+          "points": 25,
+          "keywords": ["null", "duplicate", "schema", "source table", "release", "missing", "تكرار", "فارغة", "المصدر", "تغيير", "إصدار"]
+        },
+        {
+          "key": "communicate_and_guard",
+          "label_en": "Communicates status transparently and proposes automated monitoring",
+          "label_ar": "يبلغ أصحاب المصلحة بشفافية ويقترح تنبيهات مراقبة تلقائية",
+          "description_en": "Flags dashboard as under investigation, avoids sharing unverified numbers, and suggests automated data quality checks/alerts.",
+          "description_ar": "يوضح أن الرقم قيد الفحص ويقترح فحوصات أو تنبيهات تلقائية لمنع تكرار المشكلة.",
+          "points": 25,
+          "keywords": ["alert", "monitor", "caveat", "under investigation", "automated test", "notify", "تنبيه", "مراقبة", "قيد الفحص", "توضيح", "اختبار تلقائي"]
+        }
+      ]
+    },
+    {
+      "code": "DA-Q01-P1",
+      "skill_key": "data_quality",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "alternative",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-Q01",
+      "missing_anchor_key": null,
+      "text_en": "Before Monday's executive review, you notice checkout conversion fell sharply overnight in the BI dashboard. Walk through your triage checklist to distinguish a tracking/pipeline bug from a real customer behavior shift.",
+      "text_ar": "قبل اجتماع الإدارة يوم الاثنين لاحظت هبوطاً حاداً في معدل إتمام الشراء في لوحة BI. اشرح خطوات الفحص التي تتبعها للتفريق بين خلل تقني في البيانات وبين تغير فعلي في سلوك العملاء.",
+      "rubric_anchors": [
+        {
+          "key": "check_freshness_pipeline",
+          "label_en": "Checks data freshness and ETL completion",
+          "label_ar": "يفحص حداثة البيانات واكتمال ETL",
+          "description_en": "Verifies timestamps, late-arriving data, and ETL run logs.",
+          "description_ar": "يتحقق من الطوابع الزمنية وتأخر البيانات وسجلات التحميل.",
+          "points": 25,
+          "keywords": ["freshness", "pipeline", "etl", "timestamp", "timezone", "lag", "حداثة", "تأخر", "تحديث", "المنطقة الزمنية"]
+        },
+        {
+          "key": "segment_source",
+          "label_en": "Segments by platform, channel, and step",
+          "label_ar": "يقسم الهبوط حسب المنصة والقناة والخطوة",
+          "description_en": "Isolates whether drop is global or limited to a browser, OS, or campaign.",
+          "description_ar": "يعزل ما إذا كان الهبوط عاماً أم مقتصراً على متصفح أو نظام تشغيل أو حملة.",
+          "points": 25,
+          "keywords": ["segment", "breakdown", "channel", "platform", "region", "browser", "tracking", "تقسيم", "قناة", "منصة", "منطقة"]
+        },
+        {
+          "key": "nulls_duplicates_schema",
+          "label_en": "Audits raw tables for NULLs, duplicates, and releases",
+          "label_ar": "يراجع الجداول الخام بحثاً عن NULL أو تكرار أو إصدار جديد",
+          "description_en": "Cross-checks raw events vs BI mart and checks recent schema or frontend releases.",
+          "description_ar": "يقارن البيانات الخام مع الطبقة التحليلية ويفحص التعديلات الأخيرة.",
+          "points": 25,
+          "keywords": ["null", "duplicate", "schema", "source table", "release", "missing", "تكرار", "فارغة", "المصدر", "تغيير"]
+        },
+        {
+          "key": "communicate_and_guard",
+          "label_en": "Adds transparent caveat and automated checks",
+          "label_ar": "يضع تنبيهاً شفافاً ويقترح فحوصات تلقائية",
+          "description_en": "Communicates uncertainty clearly before the meeting and adds recurring anomaly alerts.",
+          "description_ar": "يوضح حالة التحقق قبل الاجتماع ويضيف تنبيهات شذوذ دورية.",
+          "points": 25,
+          "keywords": ["alert", "monitor", "caveat", "investigation", "automated", "notify", "تنبيه", "مراقبة", "قيد الفحص", "توضيح"]
+        }
+      ]
+    },
+    {
+      "code": "DA-Q01-F1",
+      "skill_key": "data_quality",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-Q01",
+      "missing_anchor_key": "check_freshness_pipeline",
+      "text_en": "What is the very first timing or pipeline check you would run on the table powering that dashboard?",
+      "text_ar": "ما أول فحص زمني أو متعلق بخط البيانات ستجريه على الجدول المغذي للوحة؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-Q01-F2",
+      "skill_key": "data_quality",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-Q01",
+      "missing_anchor_key": "segment_source",
+      "text_en": "How would you slice the data to see whether the drop affects everyone or just one slice of users?",
+      "text_ar": "كيف ستقسم البيانات لمعرفة ما إذا كان الهبوط يؤثر على جميع المستخدمين أم شريحة واحدة؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-Q01-F3",
+      "skill_key": "data_quality",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-Q01",
+      "missing_anchor_key": "nulls_duplicates_schema",
+      "text_en": "What column-level checks would you run directly in the raw source table?",
+      "text_ar": "ما الفحوصات على مستوى الأعمدة التي ستجريها مباشرة في الجدول الخام؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-Q01-F4",
+      "skill_key": "data_quality",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-Q01",
+      "missing_anchor_key": "communicate_and_guard",
+      "text_en": "How would you handle communication with leadership while you are still checking, and how would you catch this earlier next time?",
+      "text_ar": "كيف ستتواصل مع الإدارة أثناء التحقيق، وكيف تكتشف المشكلة مبكراً في المرات القادمة؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-M01",
+      "skill_key": "metrics_definition",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "primary",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": null,
+      "missing_anchor_key": null,
+      "text_en": "Sales and Product report two different numbers for 'Monthly Active Customers' in the same board deck. How would you align on a single trusted metric definition?",
+      "text_ar": "يعرض فريق المبيعات وفريق المنتج رقمين مختلفين لمؤشر «العملاء النشطون شهرياً» في نفس عرض الإدارة. كيف توحّد التعريف للوصول إلى مقياس موثوق واحد؟",
+      "rubric_anchors": [
+        {
+          "key": "explicit_formula_grain",
+          "label_en": "Defines explicit numerator, denominator, entity grain, and time window",
+          "label_ar": "يحدد البسط والمقام ومستوى الكيان والنافذة الزمنية بوضوح",
+          "description_en": "Writes out what qualifies as 'active' (event type), unique entity key (user vs account), and exact calendar vs rolling 30-day window.",
+          "description_ar": "يحدد معنى النشاط والكيان الفريد والفترة الزمنية (شهري تقويمي أم 30 يوماً متحركة).",
+          "points": 25,
+          "keywords": ["numerator", "denominator", "grain", "rolling 30", "calendar month", "definition", "event", "بسط", "مقام", "نافذة زمنية", "تعريف", "30 يوم", "مستوى"]
+        },
+        {
+          "key": "exclusions_edge_cases",
+          "label_en": "Documents exclusions (test accounts, refunds, bots, internal users)",
+          "label_ar": "يوثق الاستثناءات مثل حسابات الاختبار والمستردات والمستخدمين الداخليين",
+          "description_en": "Explicitly identifies filters such as internal staff, test/sandbox accounts, cancelled orders, or churned trials.",
+          "description_ar": "يستبعد حسابات التجربة والموظفين والطلبات الملغاة أو الفترات التجريبية المنتهية.",
+          "points": 25,
+          "keywords": ["exclude", "test account", "internal", "bot", "refund", "cancel", "trial", "filter", "استبعاد", "حسابات اختبار", "داخلي", "ملغاة", "تجريبي"]
+        },
+        {
+          "key": "source_of_truth",
+          "label_en": "Establishes single source of truth & semantic layer ownership",
+          "label_ar": "يحدد مصدراً واحداً للحقيقة وجهة مالكة للتعريف",
+          "description_en": "Aligns teams on one authoritative table/view, assigns a metric owner, and logs definitions in a data dictionary.",
+          "description_ar": "يتفق على جدول/عرض معتمد واحد ومالك للمؤشر ويوثقه في قاموس بيانات.",
+          "points": 25,
+          "keywords": ["source of truth", "dictionary", "owner", "semantic", "central view", "documentation", "مصدر واحد", "قاموس", "مالك", "توثيق", "معتمد"]
+        },
+        {
+          "key": "reconcile_tradeoff",
+          "label_en": "Quantifies the delta between old definitions and communicates impact",
+          "label_ar": "يقيس الفرق بين التعريفين القديمين ويوضح أثر التغيير",
+          "description_en": "Reconciles the numerical gap side by side so stakeholders understand historical shifts and avoid sudden dashboard jumps.",
+          "description_ar": "يعرض الفارق الرقمي بين الطريقتين لشرح التغيير التاريخي لأصحاب المصلحة.",
+          "points": 25,
+          "keywords": ["delta", "difference", "reconcile", "compare", "bridge", "historical", "stakeholder", "فرق", "مقارنة", "مطابقة", "تاريخي", "أثر"]
+        }
+      ]
+    },
+    {
+      "code": "DA-M01-P1",
+      "skill_key": "metrics_definition",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "alternative",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-M01",
+      "missing_anchor_key": null,
+      "text_en": "Two departments calculate 'Customer Retention Rate' differently and disagree on last quarter's performance. How do you standardize the KPI and get both teams aligned?",
+      "text_ar": "يحسب قسمان «معدل الاحتفاظ بالعملاء» بطريقتين مختلفتين ويختلفان حول أداء الربع الماضي. كيف توحّد مؤشر الأداء وتحقق توافق الفريقين؟",
+      "rubric_anchors": [
+        {
+          "key": "explicit_formula_grain",
+          "label_en": "Specifies formula, cohort grain, and time window",
+          "label_ar": "يحدد المعادلة ومستوى الفئة والنافذة الزمنية",
+          "description_en": "Defines numerator, denominator, customer key, and cohort period clearly.",
+          "description_ar": "يوضح البسط والمقام ومفتاح العميل والفترة الزمنية.",
+          "points": 25,
+          "keywords": ["numerator", "denominator", "grain", "cohort", "window", "formula", "definition", "بسط", "مقام", "معادلة", "فترة", "تعريف"]
+        },
+        {
+          "key": "exclusions_edge_cases",
+          "label_en": "Lists exclusions and edge cases",
+          "label_ar": "يحدد الاستثناءات والحالات الحدية",
+          "description_en": "Covers test accounts, refunds, paused subscriptions, or internal accounts.",
+          "description_ar": "يتناول حسابات الاختبار والمستردات والاشتراكات الموقوفة.",
+          "points": 25,
+          "keywords": ["exclude", "test account", "internal", "refund", "cancel", "paused", "filter", "استبعاد", "اختبار", "داخلي", "مسترد"]
+        },
+        {
+          "key": "source_of_truth",
+          "label_en": "Documents single source of truth and owner",
+          "label_ar": "يوثق مصدراً واحداً للحقيقة ومالكاً للمؤشر",
+          "description_en": "Uses one canonical view/table with clear ownership and glossary documentation.",
+          "description_ar": "يعتمد جدولاً موحداً مع مالك واضح وتوثيق في قاموس المؤشرات.",
+          "points": 25,
+          "keywords": ["source of truth", "dictionary", "owner", "semantic", "view", "documentation", "مصدر واحد", "قاموس", "مالك", "توثيق"]
+        },
+        {
+          "key": "reconcile_tradeoff",
+          "label_en": "Bridges the gap between legacy calculations",
+          "label_ar": "يشرح الفارق بين الحسابين السابقين",
+          "description_en": "Shows exact numeric difference between the two methods and communicates impact on trends.",
+          "description_ar": "يعرض الفارق الرقمي بين الطريقتين وأثره على المقارنة التاريخية.",
+          "points": 25,
+          "keywords": ["delta", "difference", "reconcile", "compare", "bridge", "historical", "فرق", "مقارنة", "مطابقة", "تاريخي"]
+        }
+      ]
+    },
+    {
+      "code": "DA-M01-F1",
+      "skill_key": "metrics_definition",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-M01",
+      "missing_anchor_key": "explicit_formula_grain",
+      "text_en": "What exact components must be pinned down in the formula and time window before querying?",
+      "text_ar": "ما العناصر التي يجب تثبيتها بدقة في المعادلة والفترة الزمنية قبل كتابة الاستعلام؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-M01-F2",
+      "skill_key": "metrics_definition",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-M01",
+      "missing_anchor_key": "exclusions_edge_cases",
+      "text_en": "Which types of rows or accounts should be discussed and explicitly filtered in or out?",
+      "text_ar": "ما نوع الصفوف أو الحسابات التي يجب مراجعتها وتحديد استبعادها أو إدراجها صراحة؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-M01-F3",
+      "skill_key": "metrics_definition",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-M01",
+      "missing_anchor_key": "source_of_truth",
+      "text_en": "Where should the agreed definition live so teams stop computing conflicting versions next month?",
+      "text_ar": "أين يجب حفظ التعريف المتفق عليه حتى لا تتكرر الأرقام المتضاربة في الشهر القادم؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-M01-F4",
+      "skill_key": "metrics_definition",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-M01",
+      "missing_anchor_key": "reconcile_tradeoff",
+      "text_en": "How would you explain to executives why the new number differs from last month's deck?",
+      "text_ar": "كيف تشرح للإدارة سبب اختلاف الرقم الجديد عن العرض السابق؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-E01",
+      "skill_key": "business_explanation",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "primary",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": null,
+      "missing_anchor_key": null,
+      "text_en": "A non-technical Operations Manager asks why delivery delays jumped in Cairo last week, and they only have 2 minutes before a meeting. How would you structure your explanation and dashboard view?",
+      "text_ar": "سألك مدير عمليات غير تقني عن سبب ارتفاع تأخيرات التوصيل في القاهرة الأسبوع الماضي، ولديه دقيقتان فقط قبل اجتماعه. كيف تنظّم شرحك ولوحة العرض له؟",
+      "rubric_anchors": [
+        {
+          "key": "headline_first",
+          "label_en": "Leads with the bottom-line insight in plain language",
+          "label_ar": "يبدأ بالخلاصة التنفيذية بلغة بسيطة غير تقنية",
+          "description_en": "Opens with the quantified headline (what changed, by how much, where) without jargon or SQL terms.",
+          "description_ar": "يفتتح بالنتيجة الرئيسية بالأرقام بلغة واضحة دون مصطلحات تقنية معقدة.",
+          "points": 25,
+          "keywords": ["headline", "bottom line", "plain language", "non-technical", "summary first", "executive", "الخلاصة", "بلغة بسيطة", "غير تقنية", "مباشرة", "ملخص"]
+        },
+        {
+          "key": "drivers_with_numbers",
+          "label_en": "Names top 1-2 drivers backed by concrete comparisons",
+          "label_ar": "يعرض أهم سببين مدعومين بأرقام مقارنة",
+          "description_en": "Compares against baseline/previous week and attributes share of delay to specific drivers.",
+          "description_ar": "يقارن مع الأسبوع السابق أو المتوسط ويعزو النسبة الأكبر من التأخير لأسباب محددة.",
+          "points": 25,
+          "keywords": ["driver", "baseline", "week over week", "compare", "share", "percent", "%", "سبب", "مقارنة", "الأسبوع الماضي", "نسبة", "متوسط"]
+        },
+        {
+          "key": "actionable_recommendation",
+          "label_en": "Gives a concrete, actionable next step",
+          "label_ar": "يقدم توصية عملية قابلة للتنفيذ",
+          "description_en": "Recommends a specific operational action and expected impact rather than stopping at a chart.",
+          "description_ar": "يقترح خطوة تشغيلية محددة وأثرها المتوقع بدلاً من الاكتفاء بعرض الرسم.",
+          "points": 25,
+          "keywords": ["recommend", "action", "next step", "shift", "reallocate", "mitigate", "توصية", "خطوة", "إجراء", "تحسين", "إعادة توزيع"]
+        },
+        {
+          "key": "visual_clarity_caveats",
+          "label_en": "Uses simple visual hierarchy and notes limitations/confidence",
+          "label_ar": "يختار عرضاً بصرياً واضحاً ويذكر حدود البيانات",
+          "description_en": "Chooses clean KPI card + trend/bar chart and briefly states sample size or any missing-data caveat.",
+          "description_ar": "يستخدم رسماً بسيطاً ومرتباً (مؤشر رئيسي واتجاه زمني) ويذكر أي تحفظ أو نقص في البيانات.",
+          "points": 25,
+          "keywords": ["chart", "bar", "trend", "kpi card", "caveat", "limitation", "confidence", "رسم بياني", "اتجاه", "تحفظ", "حدود", "نقص"]
+        }
+      ]
+    },
+    {
+      "code": "DA-E01-P1",
+      "skill_key": "business_explanation",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "alternative",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-E01",
+      "missing_anchor_key": null,
+      "text_en": "You need to brief a store director who has zero SQL background on why weekly returns increased sharply for two product categories. How would you present the story concisely?",
+      "text_ar": "تحتاج لتقديم ملخص سريع لمدير متجر ليس لديه خلفية تقنية حول سبب ارتفاع المرتجعات الأسبوعية في فئتين من المنتجات. كيف تعرض القصة بإيجاز ووضوح؟",
+      "rubric_anchors": [
+        {
+          "key": "headline_first",
+          "label_en": "Leads with plain-language headline",
+          "label_ar": "يبدأ بالخلاصة بلغة بسيطة",
+          "description_en": "States the main takeaway clearly up front without technical jargon.",
+          "description_ar": "يذكر الخلاصة الرئيسية بوضوح من البداية دون مصطلحات معقدة.",
+          "points": 25,
+          "keywords": ["headline", "bottom line", "plain language", "summary first", "executive", "الخلاصة", "بلغة بسيطة", "ملخص"]
+        },
+        {
+          "key": "drivers_with_numbers",
+          "label_en": "Quantifies key drivers vs baseline",
+          "label_ar": "يقارن العوامل الرئيسية بخط الأساس",
+          "description_en": "Backs top drivers with percentages and prior-period comparison.",
+          "description_ar": "يدعم الأسباب الرئيسية بنسب مئوية ومقارنة بالفترة السابقة.",
+          "points": 25,
+          "keywords": ["driver", "baseline", "compare", "share", "percent", "%", "سبب", "مقارنة", "نسبة", "متوسط"]
+        },
+        {
+          "key": "actionable_recommendation",
+          "label_en": "Proposes actionable business decision",
+          "label_ar": "يقترح قراراً عملياً قابلاً للتنفيذ",
+          "description_en": "Ends with concrete next step for the director.",
+          "description_ar": "ينتهي بخطوة عملية محددة للمدير.",
+          "points": 25,
+          "keywords": ["recommend", "action", "next step", "mitigate", "توصية", "خطوة", "إجراء", "تحسين"]
+        },
+        {
+          "key": "visual_clarity_caveats",
+          "label_en": "Chooses clear visual and states data caveats",
+          "label_ar": "يختار عرضاً بصرياً واضحاً ويذكر التحفظات",
+          "description_en": "Uses simple visual structure and flags any uncertainty or lag.",
+          "description_ar": "يستخدم عرضاً بسيطاً ويذكر أي قيود أو نقص في البيانات.",
+          "points": 25,
+          "keywords": ["chart", "trend", "kpi", "caveat", "limitation", "confidence", "رسم بياني", "اتجاه", "تحفظ", "حدود"]
+        }
+      ]
+    },
+    {
+      "code": "DA-E01-F1",
+      "skill_key": "business_explanation",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-E01",
+      "missing_anchor_key": "headline_first",
+      "text_en": "What is the single opening sentence you would say in the first 15 seconds?",
+      "text_ar": "ما الجملة الافتتاحية الواحدة التي ستقولها في أول 15 ثانية؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-E01-F2",
+      "skill_key": "business_explanation",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-E01",
+      "missing_anchor_key": "drivers_with_numbers",
+      "text_en": "What comparison baseline would you show to prove the jump is genuinely unusual?",
+      "text_ar": "ما خط الأساس الذي ستقارن به لإثبات أن الارتفاع غير طبيعي فعلاً؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-E01-F3",
+      "skill_key": "business_explanation",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-E01",
+      "missing_anchor_key": "actionable_recommendation",
+      "text_en": "What specific decision should the manager be able to take right after reading your slide?",
+      "text_ar": "ما القرار العملي المحدد الذي يجب أن يتمكن المدير من اتخاذه فور قراءة عرضك؟",
+      "rubric_anchors": []
+    },
+    {
+      "code": "DA-E01-F4",
+      "skill_key": "business_explanation",
+      "domain": "analytics",
+      "level": "mid",
+      "difficulty": "medium",
+      "kind": "followup",
+      "lifecycle": "published",
+      "version": 1,
+      "parent_code": "DA-E01",
+      "missing_anchor_key": "visual_clarity_caveats",
+      "text_en": "Which chart type fits a 2-minute briefing, and what limitation would you disclose?",
+      "text_ar": "أي نوع رسم بياني يناسب ملخصاً من دقيقتين، وما التحفظ الذي ستفصح عنه؟",
+      "rubric_anchors": []
+    }
+  ]
+}

@@ -97,5 +97,33 @@
       "mandatory": false
     }
   ],
-  "tier": "core"
+  "tier": "pilot",
+  "version": 1,
+  "min_skill_coverage": 1,
+  "interview_skills": [
+    {
+      "skill_key": "sql_joins",
+      "label_en": "SQL Joins & Query Logic",
+      "label_ar": "ربط الجداول ومنطق استعلامات SQL",
+      "weight": 0.35
+    },
+    {
+      "skill_key": "data_quality",
+      "label_en": "Data Quality & Validation",
+      "label_ar": "جودة البيانات والتحقق منها",
+      "weight": 0.30
+    },
+    {
+      "skill_key": "metrics_definition",
+      "label_en": "Metrics & KPI Definition",
+      "label_ar": "تعريف المقاييس ومؤشرات الأداء",
+      "weight": 0.20
+    },
+    {
+      "skill_key": "business_explanation",
+      "label_en": "Business Explanation & Storytelling",
+      "label_ar": "تبسيط النتائج لغير التقنيين",
+      "weight": 0.15
+    }
+  ]
 }

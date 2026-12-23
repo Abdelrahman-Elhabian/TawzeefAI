@@ -1,0 +1,50 @@
+[
+  {
+    "id": "da_faq_01",
+    "topic": "work_mode",
+    "question_en": "Is this Data Analyst role remote, hybrid, or onsite?",
+    "question_ar": "هل وظيفة محلل البيانات عن بُعد أم هجينة أم من المكتب؟",
+    "answer_en": "Work mode details are confirmed during the HR alignment call based on team schedule. Please submit your preference when booking your slot.",
+    "answer_ar": "يتم تأكيد نظام العمل خلال مكالمة الموارد البشرية وفقاً لجدول الفريق. يمكنك تسجيل تفضيلك عند حجز الموعد."
+  },
+  {
+    "id": "da_faq_02",
+    "topic": "tools",
+    "question_en": "Which BI tools does the team use day to day?",
+    "question_ar": "ما أدوات عرض البيانات المستخدمة يومياً في الفريق؟",
+    "answer_en": "The role uses SQL against operational replicas together with Power BI or Tableau, as well as Excel or Google Sheets for ad-hoc analysis.",
+    "answer_ar": "تعتمد الوظيفة على SQL مع قواعد بيانات تشغيلية، بالإضافة إلى Power BI أو Tableau، واستخدام Excel أو Google Sheets للتحليلات السريعة."
+  },
+  {
+    "id": "da_faq_03",
+    "topic": "scope",
+    "question_en": "Does this position require building machine learning models?",
+    "question_ar": "هل تتطلب هذه الوظيفة بناء نماذج تعلم آلي؟",
+    "answer_en": "No. This role focuses on descriptive and diagnostic analysis, SQL reporting, and business dashboards rather than deploying machine learning models.",
+    "answer_ar": "لا، تركز الوظيفة على التحليل الوصفي والتشخيصي وتقارير SQL ولوحات الأعمال وليس على بناء أو نشر نماذج تعلم آلي."
+  },
+  {
+    "id": "da_faq_04",
+    "topic": "interview_format",
+    "question_en": "How is the structured AI-assisted interview conducted?",
+    "question_ar": "كيف تُجرى المقابلة المنظمة بمساعدة الذكاء الاصطناعي؟",
+    "answer_en": "You can answer in Arabic, English, or a mix of both, using voice or typed text. You always review and confirm your transcript before submitting each answer.",
+    "answer_ar": "يمكنك الإجابة بالعربية أو الإنجليزية أو مزيج بينهما، بالصوت أو بالكتابة. وتراجع النص وتؤكده دائماً قبل إرسال كل إجابة."
+  },
+  {
+    "id": "da_faq_05",
+    "topic": "audio_privacy",
+    "question_en": "Are raw audio recordings stored after my interview?",
+    "question_ar": "هل يتم الاحتفاظ بتسجيلات الصوت الخام بعد المقابلة؟",
+    "answer_en": "No. Raw audio stays transiently in memory only for transcription and is wiped immediately afterward. Only your confirmed text transcript is saved.",
+    "answer_ar": "لا، يبقى الصوت الخام مؤقتاً في الذاكرة فقط للتحويل إلى نص ويُمسح فوراً بعد ذلك. يتم حفظ النص الذي تؤكده فقط."
+  },
+  {
+    "id": "da_faq_06",
+    "topic": "human_decision",
+    "question_en": "Does the AI make the final hiring or rejection decision?",
+    "question_ar": "هل يتخذ الذكاء الاصطناعي قرار القبول أو الرفض النهائي؟",
+    "answer_en": "Never. The system only organizes evidence for human review. Every hiring decision is made by an assigned HR reviewer.",
+    "answer_ar": "إطلاقاً. ينظم النظام الأدلة فقط للمراجعة البشرية، ويُتخذ كل قرار توظيف بواسطة مسؤول موارد بشرية بشري."
+  }
+]

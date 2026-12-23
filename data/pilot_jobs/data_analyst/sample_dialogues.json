@@ -1,0 +1,63 @@
+{
+  "job_id": "data_analyst",
+  "synthetic": true,
+  "dialogues": [
+    {
+      "id": "da_dlg_strong_codeswitch",
+      "question_code": "DA-J03",
+      "language": "mixed",
+      "tier": "strong_4_of_4",
+      "candidate_turn": "المشكلة إن ده 1-to-many join، يعني الطلب اللي ليه أكتر من دفعة بيحصل له duplicate / fan-out فـ SUM(orders.total) بيتكرر. الحل إني أعمل CTE بـ GROUP BY order_id على payments قبل الربط (pre-aggregate before join)، وكمان أستخدم LEFT JOIN مع COALESCE للطلبات غير المدفوعة وأستبعد failed أو refunded حسب status. وفي الآخر أعمل مطابقة قبل وبعد باستخدام COUNT(*) و COUNT(DISTINCT order_id) عشان أتأكد إن عدد الصفوف وإجمالي الفلوس مطابقين للمصدر الأصلي.",
+      "expected_met_anchors": [
+        "diagnose_fanout",
+        "pre_aggregate_or_cte",
+        "handle_unpaid_nulls",
+        "reconcile_counts"
+      ],
+      "expected_missing_anchors": []
+    },
+    {
+      "id": "da_dlg_partial_en",
+      "question_code": "DA-J03",
+      "language": "en",
+      "tier": "partial_2_of_4",
+      "candidate_turn": "The split payments created multiple rows per order, so the join caused duplicate order totals. I would fix it by moving payments into a CTE with GROUP BY order_id before joining back to orders.",
+      "expected_met_anchors": [
+        "diagnose_fanout",
+        "pre_aggregate_or_cte"
+      ],
+      "expected_missing_anchors": [
+        "handle_unpaid_nulls",
+        "reconcile_counts"
+      ]
+    },
+    {
+      "id": "da_dlg_weak_ar",
+      "question_code": "DA-J03",
+      "language": "ar",
+      "tier": "weak_0_of_4",
+      "candidate_turn": "أعتقد إن المشكلة في البرنامج نفسه أو التقرير محتاج يتحدث تاني من الأول.",
+      "expected_met_anchors": [],
+      "expected_missing_anchors": [
+        "diagnose_fanout",
+        "pre_aggregate_or_cte",
+        "handle_unpaid_nulls",
+        "reconcile_counts"
+      ]
+    },
+    {
+      "id": "da_dlg_quality_msa",
+      "question_code": "DA-Q01",
+      "language": "ar",
+      "tier": "strong_4_of_4",
+      "candidate_turn": "أولاً أتحقق من حداثة البيانات وتأخر خط البيانات ETL والطوابع الزمنية timezone، ثم أقسم الهبوط حسب القناة والمنصة iOS وAndroid والمنطقة. بعد ذلك أفحص الجدول الخام بحثاً عن قيم فارغة NULL أو تكرار أو تغيير في schema مع آخر إصدار، وأبلغ الإدارة أن الرقم قيد الفحص مع اقتراح تنبيهات مراقبة تلقائية.",
+      "expected_met_anchors": [
+        "check_freshness_pipeline",
+        "segment_source",
+        "nulls_duplicates_schema",
+        "communicate_and_guard"
+      ],
+      "expected_missing_anchors": []
+    }
+  ]
+}

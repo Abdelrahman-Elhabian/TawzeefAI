@@ -116,5 +116,33 @@
       "mandatory": false
     }
   ],
-  "tier": "core"
+  "tier": "pilot",
+  "version": 1,
+  "min_skill_coverage": 1,
+  "interview_skills": [
+    {
+      "skill_key": "api_design",
+      "label_en": "REST API Design & Contracts",
+      "label_ar": "تصميم واجهات REST وعقود البيانات",
+      "weight": 0.30
+    },
+    {
+      "skill_key": "relational_db",
+      "label_en": "Relational Databases & Transactions",
+      "label_ar": "قواعد البيانات العلائقية والمعاملات",
+      "weight": 0.30
+    },
+    {
+      "skill_key": "auth_security",
+      "label_en": "Authentication, Authorization & Security",
+      "label_ar": "المصادقة والصلاحيات وأمن التطبيقات",
+      "weight": 0.25
+    },
+    {
+      "skill_key": "testing_reliability",
+      "label_en": "Automated Testing & Reliability",
+      "label_ar": "الاختبارات الآلية والموثوقية",
+      "weight": 0.15
+    }
+  ]
 }
