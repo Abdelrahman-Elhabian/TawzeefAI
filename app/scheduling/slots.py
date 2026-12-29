@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from datetime import UTC, datetime
 
@@ -92,11 +93,17 @@ def book_slot_atomically(
     mode: str = "mixed",
 ) -> tuple[InterviewSlot, Interview]:
     """Conditionally claim a slot (`WHERE booked_application_id IS NULL`) and create a pinned interview session."""
-    app = db.scalar(select(Application).where(Application.id == application_id).with_for_update())
-    if app is None:
+    app = db.scalar(select(Application).where(Application.id == application_id).with_for_update().execution_options(populate_existing=True))
+    if app is None or app.deleted_at is not None:
         raise ValueError("application not found")
     if app.candidate_id != actor.id:
         raise PermissionError("not_owner")
+
+    if db.scalar(select(Interview.id).where(
+        Interview.application_id == app.id,
+        Interview.status.not_in(("needs_reschedule", "cancelled", "withdrawn")),
+    ).limit(1)):
+        raise SlotConflictError("application already has an interview")
 
     slot = db.get(InterviewSlot, slot_id)
     if slot is None or slot.job_id != app.job_id:
@@ -124,7 +131,7 @@ def book_slot_atomically(
         raise SlotConflictError("slot was already booked", alts)
 
     skills, bank_items, bank_version = _load_bank_for_planning(db, app.job_id)
-    seed = int.from_bytes(uuid.uuid4().bytes[:4], "big")
+    seed = secrets.randbits(31)
     plan = build_interview_plan(required_skills=skills, questions=bank_items, seed=seed, max_followups_per_skill=1)
 
     existing_attempts = db.scalars(select(Interview.attempt_number).where(Interview.application_id == app.id)).all()

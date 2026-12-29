@@ -92,10 +92,10 @@ def _load_accessible_interview(
     db: Session,
 ) -> tuple[Interview, Application]:
     """IDOR-safe interview loader: returns 404 (never 403) on owner/assignment mismatch."""
-    interview = db.get(Interview, interview_id)
+    interview = db.get(Interview, interview_id, with_for_update=True, populate_existing=True)
     if interview is None:
         raise HTTPException(status_code=404, detail="interview_not_found")
-    app = db.get(Application, interview.application_id)
+    app = db.get(Application, interview.application_id, with_for_update=True, populate_existing=True)
     if app is None or app.deleted_at is not None:
         raise HTTPException(status_code=404, detail="interview_not_found")
     jobs = assigned_job_ids(db, ctx.user.id) if ctx.user.role == "hr" else ()
@@ -475,7 +475,7 @@ def confirm_turn(
             response_status=200,
             response_body=result,
         )
-        db.commit()
+    db.commit()
     return result
 
 
@@ -600,9 +600,10 @@ def rebook_interview(
             )
         )
         log_event(db, action="interview_reschedule_requested", entity="interview", entity_id=str(interview.id), actor=ctx.user, commit=False)
-        db.commit()
+        db.flush()
 
     if body.slot_id is None:
+        db.commit()
         return {
             "interview_id": str(interview.id),
             "status": interview.status,

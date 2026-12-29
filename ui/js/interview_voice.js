@@ -139,7 +139,7 @@ function updateQuestion(state) {
       total: state.total_steps || 1,
     });
   }
-  turnSequence = Math.max(1, Number(state.active_turn_seq) || 1);
+  turnSequence = Math.max(1, Number(state.active_turn_seq) + 1 || 1);
 }
 
 function setDraft(text) {
@@ -1189,7 +1189,7 @@ export async function renderInterview(root, interviewId) {
     const state = await api(`/v1/interviews/${encodeURIComponent(interviewId)}`);
     activeView.state = state;
     audioMode = state.mode === "text" ? "text" : "voice";
-    turnSequence = Math.max(1, Number(state.active_turn_seq) || 1);
+    turnSequence = Math.max(1, Number(state.active_turn_seq) + 1 || 1);
     if (state.status === "completed" || state.status === "withdrawn" || state.status === "cancelled") {
       renderTerminal(root, state, interviewId);
     } else if (state.status === "in_progress" || state.status === "paused") {

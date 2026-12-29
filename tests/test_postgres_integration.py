@@ -282,20 +282,37 @@ def test_completed_interview_enqueues_report_build(postgres_session):
     )
     assert answer
 
-    interview = Interview(
-        application_id=application.id,
-        status="in_progress",
-        mode="text",
-        preferred_lang="en",
-        question_plan_json=[
-            {
-                "primary_id": str(primary.id),
-                "skill_key": primary.skill_key,
-                "followups_asked": 0,
-            }
-        ],
+    from app.db.models.identity import ConsentRecord
+    from app.db.models.interviews import InterviewSlot
+    from app.interview.service import acquire_seat_and_start, build_and_publish_report
+    from app.scheduling.slots import SlotConflictError, book_slot_atomically
+
+    now = datetime.now(UTC)
+    slot = InterviewSlot(job_id=application.job_id, start_at=now + timedelta(minutes=5),
+                         end_at=now + timedelta(hours=1))
+    postgres_session.add(slot)
+    postgres_session.flush()
+    _, interview = book_slot_atomically(
+        postgres_session, slot_id=slot.id, application_id=application.id, actor=candidate, mode="text"
     )
-    postgres_session.add(interview)
+    assert 0 <= interview.plan_seed < 2**31
+    with pytest.raises(SlotConflictError, match="already has"):
+        book_slot_atomically(postgres_session, slot_id=slot.id, application_id=application.id, actor=candidate)
+    with pytest.raises(RuntimeError, match="appointment"):
+        acquire_seat_and_start(postgres_session, interview, owner_label="test")
+    slot.start_at = now - timedelta(minutes=5)
+    with pytest.raises(RuntimeError, match="consent"):
+        acquire_seat_and_start(postgres_session, interview, owner_label="test")
+    postgres_session.add(ConsentRecord(user_id=candidate.id, application_id=application.id,
+                                       consent_type="interview_text", granted=True))
+    postgres_session.flush()
+    acquire_seat_and_start(postgres_session, interview, owner_label="test")
+    for status, seq in [("paused", 1), ("in_progress", 2)]:
+        interview.status = status
+        with pytest.raises(RuntimeError):
+            confirm_candidate_turn(postgres_session, interview=interview, actor=candidate,
+                                   turn_seq=seq, confirmed_text=answer)
+    interview.question_plan_json = [{"primary_id": str(primary.id), "skill_key": primary.skill_key}]
     postgres_session.flush()
 
     result = confirm_candidate_turn(
@@ -322,6 +339,15 @@ def test_completed_interview_enqueues_report_build(postgres_session):
     assert report_job is not None
     assert report_job.status == "queued"
     assert report_job.payload["reason"] == "interview_completed"
+    report = build_and_publish_report(postgres_session, interview.id)
+    assert build_and_publish_report(postgres_session, interview.id).id == report.id
+    original = uuid.UUID(result["turn_id"])
+    confirm_candidate_turn(postgres_session, interview=interview, actor=candidate, turn_seq=1,
+                           confirmed_text="revision", replaces_turn_id=original)
+    assert not report.is_current
+    with pytest.raises(RuntimeError, match="stale"):
+        confirm_candidate_turn(postgres_session, interview=interview, actor=candidate, turn_seq=1,
+                               confirmed_text="stale", replaces_turn_id=original)
 
 
 def test_asvs5_postgres_append_only_and_system_decision_triggers(postgres_session):

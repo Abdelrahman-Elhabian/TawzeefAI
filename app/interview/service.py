@@ -20,11 +20,12 @@ from sqlalchemy.orm import Session
 
 from app.ai.llm.provider import LLMError, LLMRouter, get_llm
 from app.db.models.applications import Application, StatusHistory
-from app.db.models.identity import HRJobAssignment, User
+from app.db.models.identity import ConsentRecord, HRJobAssignment, User
 from app.db.models.interviews import (
     CandidateInquiry,
     Interview,
     InterviewEvidence,
+    InterviewSlot,
     InterviewReport,
     InterviewTurn,
 )
@@ -65,6 +66,27 @@ def _check_pinned_questions_active(db: Session, interview: Interview) -> list[st
     return retired
 
 
+def has_consent(db: Session, app: Application, kind: str) -> bool:
+    return db.scalar(select(ConsentRecord.granted).where(
+        ConsentRecord.application_id == app.id,
+        ConsentRecord.user_id == app.candidate_id,
+        ConsentRecord.consent_type == kind,
+    ).order_by(ConsentRecord.created_at.desc()).limit(1)) is True
+
+
+def validate_appointment(db: Session, interview: Interview, modality: str) -> Application:
+    app = db.get(Application, interview.application_id)
+    slot = db.get(InterviewSlot, interview.slot_id) if interview.slot_id else None
+    if not app or app.deleted_at or app.status != "interview":
+        raise RuntimeError("application inactive")
+    if not slot or slot.booked_application_id != app.id or not slot.start_at <= datetime.now(UTC) < slot.end_at:
+        raise RuntimeError("outside booked appointment")
+    kinds = ("text", "voice") if modality == "mixed" else (modality,)
+    if not any(has_consent(db, app, "interview_" + kind) for kind in kinds):
+        raise RuntimeError("interview consent required")
+    return app
+
+
 def acquire_seat_and_start(
     db: Session,
     interview: Interview,
@@ -72,6 +94,9 @@ def acquire_seat_and_start(
     owner_label: str,
     lease_seconds: int = 60,
 ) -> Interview:
+    if interview.status not in ("scheduled", "ready", "paused", "disconnected", "interrupted", "in_progress"):
+        raise RuntimeError("interview not joinable")
+    validate_appointment(db, interview, interview.mode)
     retired = _check_pinned_questions_active(db, interview)
     if retired:
         if interview.status not in ("interrupted", "completed", "withdrawn"):
@@ -169,6 +194,17 @@ def confirm_candidate_turn(
     if not text:
         raise ValueError("confirmed_text cannot be blank")
 
+    if interview.status == "completed" and replaces_turn_id:
+        application = db.get(Application, interview.application_id)
+        if not application or application.deleted_at or application.status != "interviewed":
+            raise RuntimeError("revision closed")
+    elif interview.status != "in_progress":
+        raise RuntimeError("interview not active")
+    else:
+        validate_appointment(db, interview, "voice" if modality == "mixed" else modality)
+    if not replaces_turn_id and turn_seq != interview.active_turn_seq + 1:
+        raise RuntimeError("stale turn sequence")
+
     retired = _check_pinned_questions_active(db, interview)
     if retired:
         interview.status = "interrupted"
@@ -183,7 +219,10 @@ def confirm_candidate_turn(
         old_turn = db.get(InterviewTurn, replaces_turn_id)
         if old_turn is None or old_turn.interview_id != interview.id:
             raise ValueError("replaces_turn_id not found in this interview")
-        turn_seq = old_turn.turn_seq
+        if old_turn.speaker != "candidate" or old_turn.is_side_thread or old_turn.turn_seq != turn_seq or db.scalar(
+            select(InterviewTurn.id).where(InterviewTurn.replaces_turn_id == old_turn.id)
+        ):
+            raise RuntimeError("stale turn revision")
         question_id = old_turn.question_id
         question_code = old_turn.question_code
         question_version = old_turn.question_version
@@ -199,7 +238,7 @@ def confirm_candidate_turn(
         skill_key = current_prompt["skill_key"]
         is_followup = bool(current_prompt["is_followup"])
         rev_num = 1
-        interview.active_turn_seq = max(interview.active_turn_seq + 1, turn_seq)
+        interview.active_turn_seq = turn_seq
         turn_seq = interview.active_turn_seq
 
     now = datetime.now(UTC)
@@ -240,7 +279,6 @@ def confirm_candidate_turn(
             rep.is_current = False
             rep.status = "invalidated"
             rep.invalidated_reason = f"turn {turn_seq} revised by candidate (rev {rev_num})"
-        build_and_publish_report(db, interview.id, llm=None, trigger_reason="turn_revision")
         completed = interview.status == "completed"
     else:
         step = plan[interview.current_step_index]
@@ -309,7 +347,7 @@ def confirm_candidate_turn(
         enqueue_job(
             db,
             "build_report",
-            {"interview_id": str(interview.id), "reason": "interview_completed"},
+            {"interview_id": str(interview.id), "reason": "turn_revision" if is_revision else "interview_completed"},
         )
 
     interview.version += 1
@@ -322,7 +360,7 @@ def confirm_candidate_turn(
         details={"turn_seq": turn_seq, "revision": rev_num, "modality": modality, "skill_key": skill_key, "audio_wiped": True},
         commit=False,
     )
-    db.commit()
+    db.flush()
     return {
         "turn_id": str(turn.id),
         "turn_seq": turn_seq,
@@ -430,12 +468,20 @@ def build_and_publish_report(
     trigger_reason: str = "interview_completed",
 ) -> InterviewReport:
     """Extract verbatim evidence, run deterministic 4-anchor × 25pt math, and atomically publish report revision."""
-    interview = db.get(Interview, interview_id)
+    interview = db.get(Interview, interview_id, with_for_update=True, populate_existing=True)
     if interview is None:
         raise ValueError("interview not found")
     app = db.get(Application, interview.application_id)
     if app is None:
         raise ValueError("application not found")
+
+    if interview.status != "completed":
+        raise ValueError("interview incomplete")
+    current = db.scalar(select(InterviewReport).where(
+        InterviewReport.interview_id == interview.id, InterviewReport.is_current.is_(True)
+    ))
+    if current:
+        return current
 
     job_skills = db.scalars(
         select(JobSkill).where(JobSkill.job_id == app.job_id).order_by(JobSkill.sort_order.asc())
