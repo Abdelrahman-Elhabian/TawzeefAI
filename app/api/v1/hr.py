@@ -608,11 +608,21 @@ def record_hr_decision(
             },
         )
 
+    latest_attempt = db.scalar(select(Interview).where(Interview.application_id == app.id)
+                               .order_by(Interview.attempt_number.desc()).limit(1))
     latest_report = db.scalar(
         select(InterviewReport)
-        .where(InterviewReport.application_id == app.id, InterviewReport.is_current.is_(True))
+        .where(InterviewReport.application_id == app.id, InterviewReport.is_current.is_(True),
+               InterviewReport.interview_id == (latest_attempt.id if latest_attempt else None))
         .order_by(InterviewReport.report_version.desc())
     )
+    if body.action in ("accept", "reject") and (
+        latest_attempt or app.status in ("interview", "interviewed", "offer") or body.target_status in ("offer", "hired")
+    ):
+        if (not latest_attempt or latest_attempt.status != "completed" or not latest_report
+                or latest_report.status != "complete" or not latest_report.coverage_complete
+                or latest_report.total_score is None or body.expected_report_version is None):
+            raise HTTPException(status_code=409, detail="complete_current_report_required")
     if body.expected_report_version is not None:
         current_rep_ver = latest_report.report_version if latest_report is not None else 0
         if current_rep_ver != body.expected_report_version:

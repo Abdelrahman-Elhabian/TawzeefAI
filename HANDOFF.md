@@ -2,19 +2,19 @@
 
 ## Two-minute summary
 
-Serialize booking and turn writes and deduplicate reports. Bind live tickets to sessions and fence superseded sockets. Fail on missing inference assets, cache local prompts and fence CV writes. Evaluate live policy retrieval and preserve scoped table evidence.
+Serialize booking and turn writes and deduplicate reports. Bind live tickets to sessions and fence superseded sockets. Fail on missing inference assets, cache local prompts and fence CV writes. Evaluate live policy retrieval and preserve scoped table evidence. Require local production services and a reviewed complete report.
 
-PostgreSQL 16.16/vector 1.0.0, 2 RAG tests passed. See docs/POLICY_DIAGNOSIS.md. Baseline 63/97 and 77/88 after heading normalization. Revised 96/97 and 87/88, 26/26 refusals. Intermediate 87/80 had false answers, 94/86 fixed unsupported queries, 92/88 over-weighted headings. Prefer original terms, scoped stems and complete blocks, reject unknown concepts and unrestricted summaries. Align question_bank with DB and require job. Small corpus scan trades speed for inflection recall. No bank indexing. Historical audit IDs absent. Only 4 positive paraphrases specify facts.
+13 passed, 11 deselected with tests/test_release_config.py tests/test_postgres_integration.py -k 'production or ready or completed_interview or wrong_pg'. Enforce local mode, loopback /v1 without credentials or proxies, nonempty llama model, E5, local STT and strict vault decoding. Probe PG16 and vector, nonempty E5 files and local /models identity. File presence does not prove inference. Require latest completed attempt, current complete scored report and matching review version for accept/reject after booking. Preserve pre-interview screening, hold and clarification. Verified missing, incomplete, stale and synthetic complete report including zero score.
 
 Open and next in order
 
-1. app/config.py validate_database_and_production and app/api/v1/health.py ready.
-2. app/api/v1/hr.py record_hr_decision.
-3. requirements.txt Pillow and checks.
+1. requirements.txt and pyproject.toml Pillow pins.
+2. evaluation/run.py import order and Ruff.
+3. Full reproduction checks below.
 
 Next command after setup
 
-    Get-Content app/config.py
+    python -m pip show Pillow
 
 Blocked or unverified — Real model assets, browser acceptance, least privilege, load and security review remain unverified.
 
@@ -38,11 +38,17 @@ Files include both root status documents and app/api/v1/interviews.py app/api/v1
 
 Files include both root status documents and app/agents/orchestrator.py app/ai/embeddings/provider.py app/ai/stt/provider.py app/ai/tts/provider.py app/api/v1/applications.py app/api/v1/interviews.py app/api/v1/ws_live.py app/worker/runner.py manage.py pyproject.toml requirements-ml.txt tests/test_worker_screening.py tests/test_providers.py ui/js/interview_voice.js
 
-### HEAD (git rev-parse --short HEAD) — Evaluate live policy retrieval and preserve scoped table evidence
+### 4c214d0 — Evaluate live policy retrieval and preserve scoped table evidence
 
 PostgreSQL 16.16/vector 1.0.0, 2 RAG tests passed. See docs/POLICY_DIAGNOSIS.md. Baseline 63/97 and 77/88 after heading normalization. Revised 96/97 and 87/88, 26/26 refusals. Intermediate 87/80 had false answers, 94/86 fixed unsupported queries, 92/88 over-weighted headings. Prefer original terms, scoped stems and complete blocks, reject unknown concepts and unrestricted summaries. Align question_bank with DB and require job. Small corpus scan trades speed for inflection recall. No bank indexing. Historical audit IDs absent. Only 4 positive paraphrases specify facts.
 
 Files include both root status documents and app/rag/answer.py app/rag/corpus.py app/rag/retrieve.py app/rag/text.py data/config/ar_en_aliases.json manage.py evaluation/policy_live.py tests/test_rag_postgres.py docs/POLICY_DIAGNOSIS.md
+
+### HEAD (git rev-parse --short HEAD) — Require local production services and a reviewed complete report
+
+13 passed, 11 deselected with tests/test_release_config.py tests/test_postgres_integration.py -k 'production or ready or completed_interview or wrong_pg'. Enforce local mode, loopback /v1 without credentials or proxies, nonempty llama model, E5, local STT and strict vault decoding. Probe PG16 and vector, nonempty E5 files and local /models identity. File presence does not prove inference. Require latest completed attempt, current complete scored report and matching review version for accept/reject after booking. Preserve pre-interview screening, hold and clarification. Verified missing, incomplete, stale and synthetic complete report including zero score.
+
+Files include both root status documents and app/ai/llm/provider.py app/api/v1/health.py app/api/v1/hr.py app/config.py tests/test_postgres_integration.py tests/test_release_config.py
 
 ## Reproduce in PowerShell
 

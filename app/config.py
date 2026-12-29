@@ -6,6 +6,7 @@ import base64
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -150,8 +151,19 @@ class Settings(BaseSettings):
                 raise ValueError("Production requires COOKIE_SECURE=true for __Host-session cookies.")
             if not self.require_mfa_for_staff:
                 raise ValueError("Production requires REQUIRE_MFA_FOR_STAFF=true.")
-            if self.ai_mode == "mock":
-                raise ValueError("Production refuses to start with AI_MODE=mock.")
+            if len(base64.b64decode(self.vault_master_key, validate=True)) != 32:
+                raise ValueError("VAULT_MASTER_KEY must encode exactly 32 bytes")
+            if self.ai_mode != "local":
+                raise ValueError("Production requires AI_MODE=local")
+            url = urlsplit(self.llama_cpp_url)
+            if (url.scheme not in {"http", "https"} or url.hostname not in {"127.0.0.1", "::1", "localhost"}
+                    or url.username is not None or url.password is not None or url.query or url.fragment
+                    or url.port == 0 or url.path.rstrip("/") != "/v1" or not self.llama_cpp_model.strip()):
+                raise ValueError("Production requires a loopback llama.cpp /v1 endpoint and model")
+            if self.embedding_provider != "e5_onnx":
+                raise ValueError("Production requires EMBEDDING_PROVIDER=e5_onnx")
+            if self.stt_provider != "whisper_cpp":
+                raise ValueError("Production requires STT_PROVIDER=whisper_cpp")
             if self.enable_docs:
                 raise ValueError("Production should disable public /docs (ENABLE_DOCS=false).")
         return self

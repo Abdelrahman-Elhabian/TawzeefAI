@@ -114,3 +114,13 @@ In progress and next
 Exact next command after HANDOFF setup — Get-Content app/config.py
 Changed — HANDOFF.md PROGRESS.md app/rag/answer.py app/rag/corpus.py app/rag/retrieve.py app/rag/text.py data/config/ar_en_aliases.json manage.py evaluation/policy_live.py tests/test_rag_postgres.py docs/POLICY_DIAGNOSIS.md
 Blockers — Real model assets, browser acceptance, least privilege, load and security review remain unverified.
+
+## Require local production services and a reviewed complete report
+Done — 13 passed, 11 deselected with tests/test_release_config.py tests/test_postgres_integration.py -k 'production or ready or completed_interview or wrong_pg'. Enforce local mode, loopback /v1 without credentials or proxies, nonempty llama model, E5, local STT and strict vault decoding. Probe PG16 and vector, nonempty E5 files and local /models identity. File presence does not prove inference. Require latest completed attempt, current complete scored report and matching review version for accept/reject after booking. Preserve pre-interview screening, hold and clarification. Verified missing, incomplete, stale and synthetic complete report including zero score.
+In progress and next
+1. requirements.txt and pyproject.toml Pillow pins.
+2. evaluation/run.py import order and Ruff.
+3. Full reproduction checks below.
+Exact next command after HANDOFF setup — python -m pip show Pillow
+Changed — HANDOFF.md PROGRESS.md app/ai/llm/provider.py app/api/v1/health.py app/api/v1/hr.py app/config.py tests/test_postgres_integration.py tests/test_release_config.py
+Blockers — Real model assets, browser acceptance, least privilege, load and security review remain unverified.

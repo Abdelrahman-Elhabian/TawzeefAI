@@ -107,7 +107,7 @@ class OpenAICompatibleLLMProvider(LLMProvider):
             # Disable Qwen3 extended thinking on CPU-only host
             payload["chat_template_kwargs"] = {"enable_thinking": False}
         try:
-            with httpx.Client(timeout=self.timeout) as client:
+            with httpx.Client(timeout=self.timeout, trust_env=self.name != "llama_cpp") as client:
                 resp = client.post(f"{self.base_url}/chat/completions", headers=headers, json=payload)
             if resp.status_code >= 400:
                 raise LLMError(f"{self.name}_http_{resp.status_code}")

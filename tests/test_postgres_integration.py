@@ -249,7 +249,7 @@ def test_completed_interview_enqueues_report_build(postgres_session):
     from app.security.passwords import hash_password
     from tests.pilot_helpers import seed_pilot_jobs
 
-    seed_pilot_jobs(postgres_session)
+    hr = seed_pilot_jobs(postgres_session)
     candidate = User(
         email="report-queue-candidate@example.com",
         full_name="Synthetic Report Queue Candidate",
@@ -356,7 +356,22 @@ def test_completed_interview_enqueues_report_build(postgres_session):
     assert report_job is not None
     assert report_job.status == "queued"
     assert report_job.payload["reason"] == "interview_completed"
+    from fastapi import HTTPException
+
+    from app.api.v1.deps import AuthContext
+    from app.api.v1.hr import HRDecisionIn, record_hr_decision
+
+    decision = HRDecisionIn(action="accept", reason="synthetic evidence", expected_application_version=application.version,
+                            expected_report_version=1)
+    context = AuthContext(hr, create_session(postgres_session, hr).record)
+    with pytest.raises(HTTPException) as denied:
+        record_hr_decision(application.id, decision, context, postgres_session)
+    assert denied.value.detail == "complete_current_report_required"
     report = build_and_publish_report(postgres_session, interview.id)
+    assert not report.coverage_complete
+    with pytest.raises(HTTPException) as incomplete:
+        record_hr_decision(application.id, decision, context, postgres_session)
+    assert incomplete.value.detail == "complete_current_report_required"
     assert build_and_publish_report(postgres_session, interview.id).id == report.id
     original = uuid.UUID(result["turn_id"])
     confirm_candidate_turn(postgres_session, interview=interview, actor=candidate, turn_seq=1,
@@ -365,6 +380,18 @@ def test_completed_interview_enqueues_report_build(postgres_session):
     with pytest.raises(RuntimeError, match="stale"):
         confirm_candidate_turn(postgres_session, interview=interview, actor=candidate, turn_seq=1,
                                confirmed_text="stale", replaces_turn_id=original)
+
+    # Synthetic complete replacement to isolate the decision gate from scoring.
+    revised = build_and_publish_report(postgres_session, interview.id)
+    revised.status = "complete"
+    revised.coverage_complete = True
+    revised.total_score = 0.0
+    postgres_session.flush()
+    with pytest.raises(HTTPException) as stale:
+        record_hr_decision(application.id, decision, context, postgres_session)
+    assert stale.value.detail["code"] == "stale_report_revision"
+    decision.expected_report_version = revised.report_version
+    assert record_hr_decision(application.id, decision, context, postgres_session)["new_status"] == "offer"
 
 
 def test_asvs5_postgres_append_only_and_system_decision_triggers(postgres_session):
