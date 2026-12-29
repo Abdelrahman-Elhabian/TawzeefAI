@@ -144,3 +144,11 @@ In progress and next
 Exact next command after HANDOFF setup — python -m pip_audit --progress-spinner off
 Changed — HANDOFF.md PROGRESS.md app/api/v1/interviews.py app/interview/service.py ui/js/interview_voice.js tests/test_postgres_integration.py
 Blockers — Pillow CVE-2026-137940 has no listed fix in this audit. Real models, target hardware, browser journeys, concurrent stress, least privilege and restore tests remain unverified. No production release.
+
+## Release verification and local commit index
+Done - c7a55c3 Serialize booking and turn writes and deduplicate reports. b31e11e Bind live tickets to sessions and fence superseded sockets. e27a3e7 Fail on missing inference assets, cache local prompts and fence CV writes. 4c214d0 Evaluate live policy retrieval and preserve scoped table evidence. 2771ccd Require local production services and a reviewed complete report. 1f86656 Pin Pillow 13 and keep fixture evaluation independent. 035e3d7 Keep text fallback consent and reconnect state consistent.
+42 passed with PostgreSQL. Live evaluation 183/185, all unsupported refused. See HANDOFF.md for setup, evidence and open work.
+In progress - release hold. Rerun the scan after every commit.
+Exact next command - .venv\leaks\gitleaks.exe git --redact .
+Changed - HANDOFF.md and PROGRESS.md only.
+Blockers - Pillow CVE-2026-137940 has no listed fix in this audit. Real models, target hardware, browser journeys, concurrent stress, least privilege and restore tests remain unverified. No production release. The historical 24 IDs require the missing detailed audit export.
