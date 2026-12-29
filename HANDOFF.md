@@ -2,19 +2,19 @@
 
 ## Two-minute summary
 
-Serialize booking and turn writes and deduplicate reports. Bind live tickets to sessions and fence superseded sockets.
+Serialize booking and turn writes and deduplicate reports. Bind live tickets to sessions and fence superseded sockets. Fail on missing inference assets, cache local prompts and fence CV writes.
 
-PostgreSQL integration subset -k completed_interview passed (1 passed, 11 deselected). Validate cookie and owner per frame, rotate generation per ticket to distinguish same-browser replacements, lock disconnect, check expiry, sequence and stored cloud consent. Tested helper replay, wrong session and stale generation, no real socket/browser run.
+3 passed in tests/test_providers.py and tests/test_worker_screening.py after allowing temp access. Explicit mock or hash selection only. Fake SDK exercised cache isolation and reuse. Real precache-tts failed with FileNotFoundError for Supertonic 3 ONNX. Use published bilingual prompts offline and serve only current prompt audio. Lock upload and mark uploading in same transaction as enqueue. Recheck status and version at parse, publication and failure to prevent resurrection. No parallel load or playback test. Alembic head and seed succeeded (12 policy, 6 public docs).
 
 Open and next in order
 
-1. app/ai/stt/provider.py get_stt_provider and embeddings, SDK and worker guards.
-2. evaluation/policy_live.py live evaluation and ranking.
-3. app/config.py production validation, HR and dependencies.
+1. evaluation/policy_live.py run live scoring, app/rag/corpus.py chunk_markdown.
+2. app/config.py production validation and HR.
+3. requirements.txt Pillow and full checks.
 
 Next command after setup
 
-    Get-Content app/ai/tts/provider.py
+    Get-Content app/rag/corpus.py
 
 Blocked or unverified — Real model assets, browser acceptance, least privilege, load and security review remain unverified.
 
@@ -26,11 +26,17 @@ Blocked or unverified — Real model assets, browser acceptance, least privilege
 
 Files include both root status documents and app/scheduling/slots.py app/api/v1/interviews.py app/interview/service.py app/worker/__init__.py ui/js/interview_voice.js tests/test_postgres_integration.py
 
-### HEAD (git rev-parse --short HEAD) — Bind live tickets to sessions and fence superseded sockets
+### b31e11e — Bind live tickets to sessions and fence superseded sockets
 
 PostgreSQL integration subset -k completed_interview passed (1 passed, 11 deselected). Validate cookie and owner per frame, rotate generation per ticket to distinguish same-browser replacements, lock disconnect, check expiry, sequence and stored cloud consent. Tested helper replay, wrong session and stale generation, no real socket/browser run.
 
 Files include both root status documents and app/api/v1/interviews.py app/api/v1/ws_live.py app/interview/service.py tests/test_postgres_integration.py
+
+### HEAD (git rev-parse --short HEAD) — Fail on missing inference assets, cache local prompts and fence CV writes
+
+3 passed in tests/test_providers.py and tests/test_worker_screening.py after allowing temp access. Explicit mock or hash selection only. Fake SDK exercised cache isolation and reuse. Real precache-tts failed with FileNotFoundError for Supertonic 3 ONNX. Use published bilingual prompts offline and serve only current prompt audio. Lock upload and mark uploading in same transaction as enqueue. Recheck status and version at parse, publication and failure to prevent resurrection. No parallel load or playback test. Alembic head and seed succeeded (12 policy, 6 public docs).
+
+Files include both root status documents and app/agents/orchestrator.py app/ai/embeddings/provider.py app/ai/stt/provider.py app/ai/tts/provider.py app/api/v1/applications.py app/api/v1/interviews.py app/api/v1/ws_live.py app/worker/runner.py manage.py pyproject.toml requirements-ml.txt tests/test_worker_screening.py tests/test_providers.py ui/js/interview_voice.js
 
 ## Reproduce in PowerShell
 
@@ -71,4 +77,6 @@ gitleaks git --redact .
 ```
 
 The test fixture migrates test_release automatically. The separate release_eval schema is for seeding. Wait for pg_isready if createdb races startup. Docker stop taw-release discards these disposable databases. Database and Git writes require a shell with local access. Keep .env, .venv and the architecture DOCX untracked. Commands for pending features become available as steps land.
+
+After staging licensed assets in models/supertonic-3, run `python manage.py precache-tts`, set TTS_PROVIDER=supertonic3 for replay. The command does not fetch models.
 

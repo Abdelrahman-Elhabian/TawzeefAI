@@ -155,6 +155,7 @@ def get_embedding_provider(kind: str | None = None) -> EmbeddingProvider:
         e5 = MultilingualE5OnnxProvider()
         if e5.available:
             return e5
-        # Honest fallback to baseline when ONNX weights are not present locally
+        raise RuntimeError("E5 model.onnx and tokenizer.json required")
+    if choice == "hashed_bow":
         return HashedBowEmbeddingProvider()
-    return HashedBowEmbeddingProvider()
+    raise ValueError(f"unsupported embedding provider: {choice}")

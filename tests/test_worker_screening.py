@@ -9,7 +9,7 @@ from app.worker import runner
 
 def test_manual_profile_screening_does_not_require_vault(monkeypatch):
     application_id = uuid.uuid4()
-    application = SimpleNamespace(cv_vault_ref=None)
+    application = SimpleNamespace(cv_vault_ref=None, version=1, status="parsed", deleted_at=None)
     profile = SimpleNamespace(parse_status="parsed", masked_json={"skills": ["SQL"]})
     context = object()
     outcome = object()
@@ -40,4 +40,7 @@ def test_manual_profile_screening_does_not_require_vault(monkeypatch):
 
     runner._handle_screen_cv(SimpleNamespace(payload={"application_id": str(application_id)}))
 
+    assert published == [(context, outcome)]
+    application.status = "withdrawn"
+    runner._handle_screen_cv(SimpleNamespace(payload={"application_id": str(application_id)}))
     assert published == [(context, outcome)]

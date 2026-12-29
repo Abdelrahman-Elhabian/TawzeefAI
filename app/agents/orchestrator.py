@@ -303,6 +303,8 @@ def publish_screening_outcome(db: Session, ctx: ScreeningContext, outcome: Scree
     app = db.scalar(select(Application).where(Application.id == ctx.application_id).with_for_update())
     if app is None:
         raise ValueError("application not found")
+    if app.deleted_at or app.status != "parsed":
+        return app.status
     if app.version != ctx.expected_app_version:
         raise RuntimeError(f"stale screening write rejected: expected v{ctx.expected_app_version}, found v{app.version}")
 

@@ -202,6 +202,9 @@ def upload_cv(
     db: Annotated[Session, Depends(get_db)],
 ):
     app = get_accessible_application(application_id, ctx, db)
+    db.refresh(app, with_for_update=True)
+    if app.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="application_not_found")
     if app.status not in ("applied", "parse_failed", "cv_rejected"):
         raise HTTPException(status_code=409, detail=f"cannot_upload_in_status:{app.status}")
 
@@ -222,12 +225,13 @@ def upload_cv(
     app.cv_vault_key_id = obj.key_id
     app.cv_size_bytes = obj.byte_size
     app.cv_mime_type = mime
-    if app.status in ("parse_failed", "cv_rejected"):
-        app.status = "applied"
+    db.add(StatusHistory(entity_type="application", entity_id=app.id, old_status=app.status,
+                         new_status="uploading", actor_id=ctx.user.id, actor_role="candidate", note="CV queued"))
+    app.status = "uploading"
     app.version += 1
 
     # Enqueue background screening job (NO LLM calls inside HTTP request!)
-    queued = enqueue_job(db, "screen_cv", {"application_id": str(app.id)}, commit=False)
+    queued = enqueue_job(db, "screen_cv", {"application_id": str(app.id), "version": app.version}, commit=False)
     log_event(
         db,
         action="cv_uploaded_queued",
@@ -250,6 +254,9 @@ def manual_cv_entry(
 ):
     """Accessible manual fallback when a candidate cannot upload a valid text PDF/DOCX."""
     app = get_accessible_application(application_id, ctx, db)
+    db.refresh(app, with_for_update=True)
+    if app.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="application_not_found")
     if app.status not in ("applied", "parse_failed", "cv_rejected"):
         raise HTTPException(status_code=409, detail=f"cannot_submit_in_status:{app.status}")
 
@@ -271,10 +278,11 @@ def manual_cv_entry(
     profile.parser_used_llm = False
     profile.parser_model = "manual_entry"
     db.add(profile)
+    app.cv_vault_ref = None
     app.status = "parsed"
     app.version += 1
     db.add(StatusHistory(entity_type="application", entity_id=app.id, old_status="applied", new_status="parsed", actor_id=ctx.user.id, actor_role=ctx.user.role, note="manual CV entry"))
-    queued = enqueue_job(db, "screen_cv", {"application_id": str(app.id)}, commit=False)
+    queued = enqueue_job(db, "screen_cv", {"application_id": str(app.id), "version": app.version}, commit=False)
     log_event(db, action="manual_cv_queued", entity="application", entity_id=str(app.id), actor=ctx.user, details={"job_queue_id": str(queued.id)}, commit=False)
     db.commit()
     return {"application_id": str(app.id), "status": app.status, "parse_status": "parsed", "job_id": str(queued.id), "queued": True}
@@ -289,6 +297,9 @@ def withdraw_application(
     from app.db.models.ops import DeletionLedger
 
     app = get_accessible_application(application_id, ctx, db)
+    db.refresh(app, with_for_update=True)
+    if app.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="application_not_found")
     ok, msg = can_transition(app.status, "withdrawn", ctx.user.role)
     if not ok:
         raise HTTPException(status_code=409, detail=msg)

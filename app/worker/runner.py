@@ -42,7 +42,14 @@ def _handle_screen_cv(job: JobQueueItem) -> None:
         app = db.get(Application, app_id)
         if app is None:
             raise ValueError("application_not_found")
-        if app.cv_vault_ref is None:
+        if app.deleted_at or app.status not in ("applied", "uploading", "parsed"):
+            return
+        version = app.version
+        if "version" in job.payload and version != job.payload["version"]:
+            # A retry after successful extraction can resume from the stored profile.
+            if app.status != "parsed" or version != job.payload["version"] + 1:
+                return
+        if app.cv_vault_ref is None or app.status == "parsed":
             profile = db.get(CandidateProfile, app_id)
             if profile is not None and profile.parse_status == "parsed" and profile.masked_json is not None:
                 ctx = load_screening_context(db, app_id, identity_values_for_leak_check={})
@@ -93,9 +100,11 @@ def _handle_screen_cv(job: JobQueueItem) -> None:
 
         # Step C: Short DB write to store parsed/masked profile + load screening context
         with SessionLocal() as db:
-            app = db.get(Application, app_id)
+            app = db.get(Application, app_id, with_for_update=True)
             if app is None:
                 raise ValueError("application_not_found")
+            if app.deleted_at or app.status not in ("applied", "uploading") or app.version != version or app.cv_vault_ref != blob_ref:
+                return
             profile = db.get(CandidateProfile, app_id) or CandidateProfile(application_id=app_id)
             profile.parse_status = "parsed"
             profile.masked_json = masked.model_dump(mode="json")
@@ -156,8 +165,9 @@ def _escalate_permanent_failure(job: JobQueueItem, error_msg: str) -> None:
     with SessionLocal() as db:
         if job.job_type == "screen_cv" and "application_id" in job.payload:
             app_id = uuid.UUID(job.payload["application_id"])
-            app = db.get(Application, app_id)
-            if app is not None and app.status in ("applied", "uploading", "parsed"):
+            app = db.get(Application, app_id, with_for_update=True)
+            if (app is not None and not app.deleted_at and app.status in ("applied", "uploading", "parsed")
+                    and app.version - job.payload.get("version", app.version) in ({0, 1} if app.status == "parsed" else {0})):
                 old = app.status
                 app.status = "hr_review"
                 app.version += 1

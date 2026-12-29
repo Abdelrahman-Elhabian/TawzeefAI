@@ -25,6 +25,7 @@ let workletNode = null;
 let silentGain = null;
 let recording = false;
 let turnSequence = 1;
+let promptAudio = null;
 let chunkSequence = 0;
 let latestDraft = "";
 let draftIdempotencyKey = "";
@@ -401,6 +402,7 @@ async function closeMicrophone() {
 }
 
 function beginRecording() {
+  promptAudio?.pause();
   if (!activeView?.socketReady || connection?.readyState !== WebSocket.OPEN) {
     if (activeView?.root) showMessage(activeView.root.querySelector("#voice-feedback"), t("disconnected"), "warning");
     void closeMicrophone();
@@ -805,24 +807,18 @@ function installStudioHandlers(state, interviewId) {
   const replay = root.querySelector("#replay-question");
   replay?.addEventListener("click", () => {
     const prompt = activeView.state.current_question;
-    const text = questionText(prompt, activeView.state.preferred_lang || "mixed");
-    if (
-      !prompt?.tts?.available
-      || !("speechSynthesis" in window)
-      || typeof SpeechSynthesisUtterance === "undefined"
-    ) {
+    if (!prompt?.tts?.available) {
       showMessage(errors, t("textFallback"), "warning");
       return;
     }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = activeView.state.preferred_lang === "ar" ? "ar" : "en";
-    window.speechSynthesis.speak(utterance);
+    promptAudio?.pause();
+    promptAudio = new Audio(`/v1/interviews/${encodeURIComponent(activeView.interviewId)}/prompt.wav`);
+    promptAudio.play().catch(() => showMessage(errors, t("textFallback"), "warning"));
   });
 
   const interruptButton = root.querySelector("#interrupt-button");
   interruptButton?.addEventListener("click", async () => {
-    window.speechSynthesis?.cancel();
+    promptAudio?.pause();
     if (recording) {
       await finishRecording();
       return;
@@ -1169,7 +1165,7 @@ export async function renderInterview(root, interviewId) {
     window.removeEventListener("blur", blurHandler);
     blurHandler = null;
   }
-  window.speechSynthesis?.cancel();
+  promptAudio?.pause();
   if (connection && connection.readyState !== WebSocket.CLOSED) connection.close(1000, "view_changed");
   connection = null;
   await closeMicrophone();

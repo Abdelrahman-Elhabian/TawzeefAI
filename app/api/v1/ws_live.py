@@ -347,7 +347,12 @@ async def interview_live_ws(websocket: WebSocket, interview_id: uuid.UUID) -> No
             if ftype == "end_speech":
                 turn_seq = frame["turn_seq"]
                 turn_lang = frame.get("lang") or lang_hint
-                stt = get_stt_provider()
+                try:
+                    stt = get_stt_provider()
+                except RuntimeError:
+                    wipe_pcm_buffer(pcm_buffer)
+                    await websocket.send_json({"type": "error", "code": "stt_unavailable_use_text"})
+                    continue
                 segments: list[str] = []
                 flags: set[str] = set()
                 detected_lang = turn_lang

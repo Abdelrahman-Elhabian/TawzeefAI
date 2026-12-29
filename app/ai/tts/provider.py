@@ -7,6 +7,7 @@ question-bank prompts — NEVER candidate-specific or private replies.
 from __future__ import annotations
 
 import hashlib
+import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
@@ -67,13 +68,34 @@ class Supertonic3TTSProvider(TTSProvider):
         self.voice = voice or cfg.supertonic_voice
         self.model_version = model_version or cfg.supertonic_model_version
 
-    @property
-    def available(self) -> bool:
-        return self.model_dir.is_dir() and any(self.model_dir.glob("*.onnx"))
+    def precache(self, prompts) -> int:
+        from supertonic import TTS
+
+        engine = TTS(model="supertonic-3", model_dir=self.model_dir, auto_download=False,
+                     intra_op_num_threads=2, inter_op_num_threads=1)
+        style = engine.get_voice_style(self.voice)
+        directory = get_settings().resolve_path(get_settings().tts_cache_dir)
+        directory.mkdir(parents=True, exist_ok=True)
+        count = 0
+        for job_id, lang, text in prompts:
+            if not text or not text.strip():
+                continue
+            key = tts_cache_key(text, lang, self.voice, self.model_version, job_id)
+            target = directory / f"{key}.wav"
+            if target.is_file():
+                continue
+            wav, _ = engine.synthesize(text=text, voice_style=style, lang=lang)
+            temp = directory / f"{uuid.uuid4()}.wav"
+            try:
+                engine.save_audio(wav, str(temp))
+                temp.replace(target)
+            finally:
+                temp.unlink(missing_ok=True)
+            count += 1
+        return count
 
     def synthesize_approved_prompt(self, text: str, *, lang: str, job_id: str) -> SynthesisResult:
-        if not self.available:
-            return TextOnlyFallbackTTSProvider().synthesize_approved_prompt(text, lang=lang, job_id=job_id)
+        lang = "ar" if lang == "ar" else "en"
         ckey = tts_cache_key(text, lang, self.voice, self.model_version, job_id)
         cache_dir = get_settings().resolve_path(get_settings().tts_cache_dir)
         cache_path = cache_dir / f"{ckey}.wav"

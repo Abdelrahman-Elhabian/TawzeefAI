@@ -94,3 +94,13 @@ In progress and next
 Exact next command after HANDOFF setup — Get-Content app/ai/tts/provider.py
 Changed — HANDOFF.md PROGRESS.md app/api/v1/interviews.py app/api/v1/ws_live.py app/interview/service.py tests/test_postgres_integration.py
 Blockers — Real model assets, browser acceptance, least privilege, load and security review remain unverified.
+
+## Fail on missing inference assets, cache local prompts and fence CV writes
+Done — 3 passed in tests/test_providers.py and tests/test_worker_screening.py after allowing temp access. Explicit mock or hash selection only. Fake SDK exercised cache isolation and reuse. Real precache-tts failed with FileNotFoundError for Supertonic 3 ONNX. Use published bilingual prompts offline and serve only current prompt audio. Lock upload and mark uploading in same transaction as enqueue. Recheck status and version at parse, publication and failure to prevent resurrection. No parallel load or playback test. Alembic head and seed succeeded (12 policy, 6 public docs).
+In progress and next
+1. evaluation/policy_live.py run live scoring, app/rag/corpus.py chunk_markdown.
+2. app/config.py production validation and HR.
+3. requirements.txt Pillow and full checks.
+Exact next command after HANDOFF setup — Get-Content app/rag/corpus.py
+Changed — HANDOFF.md PROGRESS.md app/agents/orchestrator.py app/ai/embeddings/provider.py app/ai/stt/provider.py app/ai/tts/provider.py app/api/v1/applications.py app/api/v1/interviews.py app/api/v1/ws_live.py app/worker/runner.py manage.py pyproject.toml requirements-ml.txt tests/test_worker_screening.py tests/test_providers.py ui/js/interview_voice.js
+Blockers — Real model assets, browser acceptance, least privilege, load and security review remain unverified.

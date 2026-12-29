@@ -137,7 +137,7 @@ class WhisperCppSTTProvider(STTProvider):
             model = self._pick_model()
             wav_bytes = pcm16_to_wav_bytes(bytes(pcm16))
             # Temporary file on tmpfs/restricted mode 0600, always deleted in finally block
-            fd, wav_path = tempfile.mkstemp(prefix="twz_stt_", suffix=".wav")
+            fd, wav_path = tempfile.mkstemp(dir="/dev/shm" if os.name == "posix" else None, prefix="twz_stt_", suffix=".wav")
             os.chmod(wav_path, 0o600)
             with os.fdopen(fd, "wb") as f:
                 f.write(wav_bytes)
@@ -163,6 +163,8 @@ class WhisperCppSTTProvider(STTProvider):
                 model_id=f"whisper.cpp:{model.name}",
                 confidence_flags=flags,
             )
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError("whisper.cpp timed out") from exc
         finally:
             wipe_pcm_buffer(pcm16)
             if wav_path and os.path.exists(wav_path):
@@ -225,7 +227,11 @@ def get_stt_provider() -> STTProvider:
     choice = cfg.stt_provider.lower()
     if choice == "whisper_cpp":
         local = WhisperCppSTTProvider()
-        return local if local.available else MockSTTProvider()
-    if choice == "groq_whisper" and cfg.ai_mode == "cloud_free":
+        if not local.available:
+            raise RuntimeError("whisper.cpp executable or model missing")
+        return local
+    if choice == "groq_whisper" and cfg.ai_mode == "cloud_free" and cfg.groq_api_key:
         return GroqWhisperSTTProvider()
-    return MockSTTProvider()
+    if choice == "mock" and cfg.ai_mode == "mock":
+        return MockSTTProvider()
+    raise RuntimeError(f"STT unavailable for {choice} in {cfg.ai_mode} mode")

@@ -723,6 +723,21 @@ def _cmd_test(args: argparse.Namespace) -> int:
     return subprocess.call(cmd, cwd=str(PROJECT_ROOT))
 
 
+def _cmd_precache_tts(_args: argparse.Namespace) -> int:
+    from sqlalchemy import select
+
+    from app.ai.tts.provider import Supertonic3TTSProvider
+    from app.db.models.jobs import QuestionBankItem
+    from app.db.session import SessionLocal
+
+    with SessionLocal() as db:
+        rows = db.execute(select(QuestionBankItem.job_id, QuestionBankItem.text_en, QuestionBankItem.text_ar)
+                          .where(QuestionBankItem.lifecycle == "published")).all()
+    prompts = ((job, lang, text) for job, en, ar in rows for lang, text in (("en", en), ("ar", ar)))
+    print("New cached prompts:", Supertonic3TTSProvider().precache(prompts))
+    return 0
+
+
 def _cmd_eval_all(_args: argparse.Namespace) -> int:
     eval_dir = PROJECT_ROOT / "evaluation"
     scripts = sorted(p for p in eval_dir.glob("*.py") if p.name not in ("metrics.py", "reference_scorer.py"))
@@ -814,6 +829,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_test.add_argument("pytest_args", nargs=argparse.REMAINDER)
     p_test.set_defaults(func=_cmd_test)
 
+    sub.add_parser("precache-tts").set_defaults(func=_cmd_precache_tts)
     sub.add_parser("eval-all", help="Run evaluation suite").set_defaults(func=_cmd_eval_all)
     sub.add_parser("llm-check", help="Check configured LLM provider chain").set_defaults(func=_cmd_llm_check)
 

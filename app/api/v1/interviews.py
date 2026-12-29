@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -207,6 +207,20 @@ def get_interview_state(
             for i in inquiries
         ],
     }
+
+
+@router.get("/{interview_id}/prompt.wav")
+def current_audio(interview_id: uuid.UUID, ctx: Annotated[AuthContext, Depends(require_roles("candidate"))],
+                  db: Annotated[Session, Depends(get_db)]):
+    interview, app = _load_accessible_interview(interview_id, ctx, db)
+    prompt = get_current_prompt(db, interview)
+    if not prompt or interview.status != "in_progress":
+        raise HTTPException(404)
+    lang = "ar" if interview.preferred_lang == "ar" and prompt.get("text_ar") else "en"
+    audio = get_tts_provider().synthesize_approved_prompt(prompt[f"text_{lang}"], lang=lang, job_id=app.job_id)
+    if not audio.audio_bytes:
+        raise HTTPException(404)
+    return Response(audio.audio_bytes, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/{interview_id}/consent")
