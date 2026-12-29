@@ -26,6 +26,7 @@ from app.interview.service import (
     answer_candidate_side_question,
     confirm_candidate_turn,
     get_current_prompt,
+    has_consent,
 )
 from app.interview.tickets import TICKET_TTL_SECONDS, issue_ws_ticket
 from app.interview.vad import SAMPLE_RATE, pcm16_rms
@@ -172,6 +173,8 @@ def get_interview_state(
         "application_status": app.status,
         "attempt_number": interview.attempt_number,
         "mode": interview.mode,
+        "text_consent": has_consent(db, app, "interview_text"),
+        "voice_consent": has_consent(db, app, "interview_voice"),
         "preferred_lang": interview.preferred_lang,
         "bank_version": interview.bank_version,
         "seat_generation": interview.seat_generation,

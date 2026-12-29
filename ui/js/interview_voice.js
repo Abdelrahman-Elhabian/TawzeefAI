@@ -247,6 +247,8 @@ async function connectSocket(interviewId, lang) {
     throw new Error("unsafe_websocket_path");
   }
   socketUrl.protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  window.clearInterval(activeView.heartbeatTimer);
+  connection?.close(1000, "replaced");
   const socket = new WebSocket(socketUrl);
   connection = socket;
   activeView.socket = socket;
@@ -260,6 +262,7 @@ async function connectSocket(interviewId, lang) {
       socket.send(JSON.stringify({ type: "auth", ticket: ticketData.ticket, lang }));
     }, { once: true });
     socket.addEventListener("message", (event) => {
+      if (socket !== view.socket) return;
       handleSocketMessage(event.data, view);
       if (view.authFailed) {
         window.clearTimeout(timeout);
@@ -275,6 +278,7 @@ async function connectSocket(interviewId, lang) {
     }, { once: true });
     socket.addEventListener("close", () => {
       window.clearTimeout(timeout);
+      if (socket !== view.socket) return;
       window.clearInterval(view.heartbeatTimer);
       const authenticated = view.socketReady;
       view.socketReady = false;
@@ -664,6 +668,10 @@ function renderStudio(root, state, interviewId) {
     element("button", { id: "interrupt-button", className: "button button-danger", type: "button", textContent: t("interrupt") }),
   ]);
   const typeForm = element("form", { className: "form", id: "typed-answer-form" }, [
+    element("label", { hidden: Boolean(state.text_consent), id: "switch-text-consent" }, [
+      element("input", { type: "checkbox", required: !state.text_consent }),
+      element("span", { textContent: t("consentText") }),
+    ]),
     element("label", { for: "typed-answer", className: "field-label", textContent: t("typeAnswer") }),
     element("textarea", {
       id: "typed-answer",
@@ -837,12 +845,27 @@ function installStudioHandlers(state, interviewId) {
   });
 
   const typeForm = root.querySelector("#typed-answer-form");
-  typeForm.addEventListener("submit", (event) => {
+  typeForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = root.querySelector("#typed-answer").value.trim();
     if (!text) {
       showMessage(errors, t("answerRequired"), "warning");
       return;
+    }
+    const consent = typeForm.querySelector("#switch-text-consent input");
+    if (consent.required) {
+      if (!consent.checked || !await ensureInterviewCsrf(errors)) return;
+      try {
+        await api(`/v1/interviews/${encodeURIComponent(interviewId)}/consent`, {
+          method: "POST",
+          body: { consent_type: "interview_text", notice_version: "v1.0", granted: true },
+        });
+      } catch (error) {
+        showMessage(errors, requestError(error), "error");
+        return;
+      }
+      consent.required = false;
+      consent.parentElement.hidden = true;
     }
     setDraft(text);
     audioMode = "text";
@@ -908,7 +931,7 @@ function installStudioHandlers(state, interviewId) {
       activeView.state.status = fresh.status;
       root.querySelector("#pause-banner").hidden = true;
       resumeButton.hidden = true;
-      if (fresh.mode !== "text" && !activeView.socketReady) {
+      if (fresh.mode !== "text" && fresh.voice_consent) {
         await connectSocket(interviewId, fresh.preferred_lang || "mixed");
       }
       setTurnStatus("turnReady", "ready");

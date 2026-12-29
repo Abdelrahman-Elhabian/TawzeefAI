@@ -2,19 +2,19 @@
 
 ## Two-minute summary
 
-Serialize booking and turn writes and deduplicate reports. Bind live tickets to sessions and fence superseded sockets. Fail on missing inference assets, cache local prompts and fence CV writes. Evaluate live policy retrieval and preserve scoped table evidence. Require local production services and a reviewed complete report. Pin Pillow 13 and keep fixture evaluation independent.
+Serialize booking and turn writes and deduplicate reports. Bind live tickets to sessions and fence superseded sockets. Fail on missing inference assets, cache local prompts and fence CV writes. Evaluate live policy retrieval and preserve scoped table evidence. Require local production services and a reviewed complete report. Pin Pillow 13 and keep fixture evaluation independent. Keep text fallback consent and reconnect state consistent.
 
-Pillow 12.3.0 to 13.0.0 in .venv, pip check clean. Python 3.13.5 with PG16.16 and vector 1.0.0 passed 42 tests, no skips. Ruff, compileall and 13 Node 24.19.0 syntax checks passed. eval-all passed (16 ranking, 50 QA, 97 policy and 88 paraphrase fixtures, rubric Spearman 1.0, masked spread 0). eval-policy 96/97 and 87/88, citations 84/85 and 73/74, all facts 84/85 and 4/4, refusals 26/26. pip-audit exit 1, Pillow CVE-2026-137940 only. Gitleaks 8.30.1 scanned 27 commits through 2771ccd clean. Initial Ruff found nine issues, fixed import ordering and script path setup. eval-all auto-discovery ran policy_live.py outside package context, so explicitly launch evaluation.run. Sandbox pip could not reach index. Use native Node binary, bin wrapper failed module resolution.
+Final full suite 42 passed in 8.23s with PostgreSQL, Ruff and compileall clean, Node checked all 13 files. Exercise actual TestClient WebSocket auth, draft and old socket teardown after replacement plus HTTP idempotent replay, conflict and terminal restart. Browser now asks for text consent when switching modalities, ignores replaced socket events and refreshes the connection after resume. No browser or microphone run. Synthetic eval, dependency and remaining blockers below.
 
 Open and next in order
 
-1. ui/js/interview_voice.js connectSocket and typed fallback consent after switching from voice.
-2. Repeat full checks on final tree.
-3. See audit and hardware blockers below.
+1. Review Pillow exposure in app/ingest/extract_worker.py _extract_pdf and _extract_docx and pin a patched build in requirements.txt and pyproject.toml when available. Repeat pip-audit.
+2. Stage verified local assets and test app/ai/tts/provider.py Supertonic3TTSProvider.precache, app/ai/stt/provider.py get_stt_provider, E5 and llama.cpp on target hardware.
+3. Investigate leave-07 and privacy-en-2 in app/rag/retrieve.py retrieve_scoped and app/rag/text.py stem_en. Obtain the original per-case export to identify the historical 24.
 
 Next command after setup
 
-    Get-Content ui/js/interview_voice.js
+    python -m pip_audit --progress-spinner off
 
 Blocked or unverified — Pillow CVE-2026-137940 has no listed fix in this audit. Real models, target hardware, browser journeys, concurrent stress, least privilege and restore tests remain unverified. No production release.
 
@@ -50,11 +50,17 @@ Files include both root status documents and app/rag/answer.py app/rag/corpus.py
 
 Files include both root status documents and app/ai/llm/provider.py app/api/v1/health.py app/api/v1/hr.py app/config.py tests/test_postgres_integration.py tests/test_release_config.py
 
-### HEAD (git rev-parse --short HEAD) — Pin Pillow 13 and keep fixture evaluation independent
+### 1f86656 — Pin Pillow 13 and keep fixture evaluation independent
 
 Pillow 12.3.0 to 13.0.0 in .venv, pip check clean. Python 3.13.5 with PG16.16 and vector 1.0.0 passed 42 tests, no skips. Ruff, compileall and 13 Node 24.19.0 syntax checks passed. eval-all passed (16 ranking, 50 QA, 97 policy and 88 paraphrase fixtures, rubric Spearman 1.0, masked spread 0). eval-policy 96/97 and 87/88, citations 84/85 and 73/74, all facts 84/85 and 4/4, refusals 26/26. pip-audit exit 1, Pillow CVE-2026-137940 only. Gitleaks 8.30.1 scanned 27 commits through 2771ccd clean. Initial Ruff found nine issues, fixed import ordering and script path setup. eval-all auto-discovery ran policy_live.py outside package context, so explicitly launch evaluation.run. Sandbox pip could not reach index. Use native Node binary, bin wrapper failed module resolution.
 
 Files include both root status documents and requirements.txt pyproject.toml app/api/v1/applications.py app/db/migrations/versions/0002_question_bank_api_contract.py app/ingest/mask.py app/interview/service.py evaluation/run.py manage.py
+
+### HEAD (git rev-parse --short HEAD) — Keep text fallback consent and reconnect state consistent
+
+Final full suite 42 passed in 8.23s with PostgreSQL, Ruff and compileall clean, Node checked all 13 files. Exercise actual TestClient WebSocket auth, draft and old socket teardown after replacement plus HTTP idempotent replay, conflict and terminal restart. Browser now asks for text consent when switching modalities, ignores replaced socket events and refreshes the connection after resume. No browser or microphone run. Synthetic eval, dependency and remaining blockers below.
+
+Files include both root status documents and app/api/v1/interviews.py app/interview/service.py ui/js/interview_voice.js tests/test_postgres_integration.py
 
 ## Reproduce in PowerShell
 

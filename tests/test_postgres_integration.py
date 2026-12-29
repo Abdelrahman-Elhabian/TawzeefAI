@@ -240,7 +240,7 @@ def test_asvs5_three_pilot_job_candidate_flows_and_job_bank_activation(postgres_
     assert idor.json()["detail"] == "application_not_found"
 
 
-def test_completed_interview_enqueues_report_build(postgres_session):
+def test_completed_interview_enqueues_report_build(postgres_session, postgres_client, monkeypatch):
     from app.db.models.applications import Application
     from app.db.models.identity import User
     from app.db.models.jobs import QuestionBankItem
@@ -324,6 +324,28 @@ def test_completed_interview_enqueues_report_build(postgres_session):
     assert interview.status == "in_progress"
     assert not _live_access(postgres_session, session.raw_session_token, ticket, {"type": "auth"})
 
+    from contextlib import nullcontext
+
+    from app.api.v1 import ws_live
+    from app.config import get_settings
+
+    # Use the fixture transaction for sequential TestClient frames.
+    monkeypatch.setattr(ws_live, "SessionLocal", lambda: nullcontext(postgres_session))
+    cfg = get_settings()
+    postgres_client.cookies.set(cfg.cookie_name, session.raw_session_token)
+    headers = {"x-csrf-token": session.raw_csrf_token, "origin": cfg.allowed_origins_list[0]}
+    path = f"/v1/interviews/{interview.id}"
+    first = postgres_client.post(path + "/ws-ticket", headers=headers).json()
+    with postgres_client.websocket_connect(first["ws_path"], headers=headers) as socket:
+        socket.send_json({"type": "auth", "ticket": first["ticket"]})
+        assert socket.receive_json()["type"] == "auth_ok"
+        socket.send_json({"type": "text_draft", "turn_seq": 1, "text": "synthetic"})
+        assert socket.receive_json()["type"] == "transcript_draft"
+        second = postgres_client.post(path + "/ws-ticket", headers=headers).json()
+        assert second["seat_generation"] > first["seat_generation"]
+    postgres_session.refresh(interview)
+    assert interview.status == "in_progress"
+
     for status, seq in [("paused", 1), ("in_progress", 2)]:
         interview.status = status
         with pytest.raises(RuntimeError):
@@ -332,18 +354,17 @@ def test_completed_interview_enqueues_report_build(postgres_session):
     interview.question_plan_json = [{"primary_id": str(primary.id), "skill_key": primary.skill_key}]
     postgres_session.flush()
 
-    result = confirm_candidate_turn(
-        postgres_session,
-        interview=interview,
-        actor=candidate,
-        turn_seq=1,
-        confirmed_text=answer,
-        modality="text",
-        lang_detected="en",
-        idempotency_key="completed-interview-report-queue",
-        request_hash="synthetic-report-queue-request",
-    )
-
+    command = path + "/turns/confirm"
+    payload = {"turn_seq": 1, "confirmed_text": answer, "modality": "text", "lang_detected": "en"}
+    headers["Idempotency-Key"] = "completed-interview-report-queue"
+    response = postgres_client.post(command, json=payload, headers=headers)
+    assert response.status_code == 200
+    result = response.json()
+    replay = postgres_client.post(command, json=payload, headers=headers)
+    assert replay.status_code == 200 and replay.json() == result
+    payload["confirmed_text"] = "conflict"
+    assert postgres_client.post(command, json=payload, headers=headers).status_code == 409
+    assert postgres_client.post(path + "/start", headers=headers).status_code == 409
     assert result["completed"] is True
     assert interview.status == "completed"
     assert application.status == "interviewed"

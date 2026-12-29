@@ -134,3 +134,13 @@ In progress and next
 Exact next command after HANDOFF setup — Get-Content ui/js/interview_voice.js
 Changed — HANDOFF.md PROGRESS.md requirements.txt pyproject.toml app/api/v1/applications.py app/db/migrations/versions/0002_question_bank_api_contract.py app/ingest/mask.py app/interview/service.py evaluation/run.py manage.py
 Blockers — Pillow CVE-2026-137940 has no listed fix in this audit. Real models, target hardware, browser journeys, concurrent stress, least privilege and restore tests remain unverified. No production release.
+
+## Keep text fallback consent and reconnect state consistent
+Done — Final full suite 42 passed in 8.23s with PostgreSQL, Ruff and compileall clean, Node checked all 13 files. Exercise actual TestClient WebSocket auth, draft and old socket teardown after replacement plus HTTP idempotent replay, conflict and terminal restart. Browser now asks for text consent when switching modalities, ignores replaced socket events and refreshes the connection after resume. No browser or microphone run. Synthetic eval, dependency and remaining blockers below.
+In progress and next
+1. Review Pillow exposure in app/ingest/extract_worker.py _extract_pdf and _extract_docx and pin a patched build in requirements.txt and pyproject.toml when available. Repeat pip-audit.
+2. Stage verified local assets and test app/ai/tts/provider.py Supertonic3TTSProvider.precache, app/ai/stt/provider.py get_stt_provider, E5 and llama.cpp on target hardware.
+3. Investigate leave-07 and privacy-en-2 in app/rag/retrieve.py retrieve_scoped and app/rag/text.py stem_en. Obtain the original per-case export to identify the historical 24.
+Exact next command after HANDOFF setup — python -m pip_audit --progress-spinner off
+Changed — HANDOFF.md PROGRESS.md app/api/v1/interviews.py app/interview/service.py ui/js/interview_voice.js tests/test_postgres_integration.py
+Blockers — Pillow CVE-2026-137940 has no listed fix in this audit. Real models, target hardware, browser journeys, concurrent stress, least privilege and restore tests remain unverified. No production release.

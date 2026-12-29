@@ -96,7 +96,8 @@ def acquire_seat_and_start(
 ) -> Interview:
     if interview.status not in ("scheduled", "ready", "paused", "disconnected", "interrupted", "in_progress"):
         raise RuntimeError("interview not joinable")
-    validate_appointment(db, interview, interview.mode)
+    # A candidate may opt into text even for an originally voice-only booking.
+    validate_appointment(db, interview, "text" if interview.mode == "text" else "mixed")
     retired = _check_pinned_questions_active(db, interview)
     if retired:
         if interview.status not in ("interrupted", "completed", "withdrawn"):
