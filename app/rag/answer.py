@@ -8,15 +8,14 @@ Gates (cannot be overridden by any LLM!):
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
 
-from app.ai.embeddings.provider import EmbeddingProvider
+from app.ai.embeddings.provider import EmbeddingProvider, get_embedding_provider
 from app.ai.llm.provider import LLMError, get_llm
 from app.rag.retrieve import Hit, collection_term_stats, retrieve_scoped
-from app.rag.text import analyze_query, is_arabic, stems, wants_number
+from app.rag.text import analyze_query, is_arabic
 
 UNKNOWN_RATIO_MAX = 0.34
 COVERAGE_MIN = 0.50
@@ -62,8 +61,8 @@ def _passes_pre_llm_gates(
     unknown_ratio = unknown_count / len(own_groups)
     if unknown_ratio > UNKNOWN_RATIO_MAX:
         return False, "unknown_term_ratio_exceeded"
-    # Rarest-term check: every group must have at least one term present when single-word rare concept
-    if unknown_count > 0 and len(own_groups) <= 3:
+    # Unknown substantive terms can change the topic even in long queries.
+    if unknown_count > 0:
         return False, "rarest_term_absent"
     if not hits:
         return False, "no_hits"
@@ -77,32 +76,11 @@ def _passes_pre_llm_gates(
 
 
 def _extract_best_snippet(question: str, own_groups: list[set[str]], hits: list[Hit]) -> tuple[str, list[Hit]]:
-    numeric = wants_number(question)
-    scored: list[tuple[float, str, Hit]] = []
-    for h in hits[:3]:
-        for line in re.split(r"(?<=[.!؟])\s+|\n+", h.content):
-            s = line.strip()
-            if len(s) < 12:
-                continue
-            ls = set(stems(s, ascii_only=True))
-            overlap = sum(1 for g in own_groups if g & ls)
-            if overlap == 0:
-                continue
-            bonus = 0.5 if (numeric and any(ch.isdigit() for ch in s)) else 0.0
-            scored.append((overlap + bonus + 0.1 * h.coverage, s, h))
-    if not scored:
-        return hits[0].content[:400], [hits[0]]
-    scored.sort(key=lambda x: -x[0])
-    chosen = scored[:2]
-    text = " ".join(s for _, s, _ in chosen)
-    src_hits = []
-    seen = set()
-    for _, _, h in chosen:
-        key = (h.doc_name, h.section, h.version)
-        if key not in seen:
-            seen.add(key)
-            src_hits.append(h)
-    return text, src_hits
+    # Preserve qualifications, wrapped sentences and complete tables with their headings.
+    chosen = [hits[0]]
+    if len(hits) > 1 and hits[1].coverage >= 0.5 and hits[1].score >= hits[0].score * 0.55:
+        chosen.append(hits[1])
+    return "\n\n".join(h.content for h in chosen), chosen
 
 
 def answer_scoped_question(
@@ -120,8 +98,9 @@ def answer_scoped_question(
     lang = "ar" if is_arabic(question) else "en"
     not_found_msg = NOT_FOUND_JOB[lang] if audience == "candidate_public" else NOT_FOUND_POLICY[lang]
     _, own_groups = analyze_query(question)
+    embedder = embedder or get_embedding_provider()
     hits = retrieve_scoped(db, question, audience=audience, doc_types=doc_types, job_id=job_id, k=3, embedder=embedder)
-    vocab, df = collection_term_stats(db, audience=audience, doc_types=doc_types, job_id=job_id)
+    vocab, df = collection_term_stats(db, audience=audience, doc_types=doc_types, job_id=job_id, model_id=embedder.model_id)
 
     ok, gate = _passes_pre_llm_gates(own_groups, hits, vocab, df, coverage_min=coverage_min)
     if not ok:
@@ -141,7 +120,7 @@ def answer_scoped_question(
                 cacheable=True,
                 prompt_version="rag_v1",
             )
-            if meta.used_llm and summary.strip():
+            if meta.used_llm and len(sources) == 1 and summary.strip() and summary.strip() in snippet:
                 snippet = summary.strip()
                 used_llm = True
         except LLMError:

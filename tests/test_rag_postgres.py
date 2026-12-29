@@ -8,6 +8,8 @@ from app.rag.retrieve import retrieve_scoped
 
 
 class FixedEmbedder:
+    model_id = "hashed_bow_384"
+
     def embed_query(self, _text: str) -> list[float]:
         return [1.0, *([0.0] * 383)]
 
@@ -60,3 +62,13 @@ def test_hybrid_retrieval_fetches_lexical_only_uuid_chunks(postgres_session):
     )
 
     assert any(hit.chunk_id == target.id for hit in hits)
+
+
+def test_wrapped_paragraph_and_table():
+    from app.rag.corpus import chunk_markdown
+
+    chunks = chunk_markdown("# Travel\nA wrapped\nrule.\n\n| City | Rate |\n|---|---|\n| A | 10 |\n| B | 20 |",
+                            doc_title="Expenses", max_chars=40)
+    assert chunks[0].content == "A wrapped rule."
+    assert all(c.content.startswith("| City | Rate |") for c in chunks[1:])
+    assert chunks[-1].content.endswith("| B | 20 |")

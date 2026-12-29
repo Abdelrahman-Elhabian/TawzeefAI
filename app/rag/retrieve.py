@@ -1,7 +1,7 @@
 """Audience-scoped Hybrid RAG retriever (PostgreSQL 'simple' FTS top-10 + pgvector cosine top-10 -> RRF k=60 -> rerank).
 
 Hard security rule: `audience` and `lifecycle == 'published'` are enforced in SQL BEFORE ranking.
-A candidate can NEVER retrieve `hr_internal` policy docs or `interview_bank` rubrics, even if asking by exact name.
+A candidate can NEVER retrieve `hr_internal` policy docs or `question_bank` rubrics, even if asking by exact name.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ TOP_LEXICAL = 10
 TOP_VECTOR = 10
 W_FLAT = 0.08
 W_OWN = 0.22
-W_TITLE = 0.30
+W_TITLE = 0.19
 W_DOC = 0.12
 DOC_MIN = 0.34
 
@@ -67,14 +67,17 @@ def retrieve_scoped(
     embedder: EmbeddingProvider | None = None,
 ) -> list[Hit]:
     """Retrieve published chunks strictly scoped to `audience` (and optional `doc_types`/`job_id`)."""
-    if audience not in ("candidate_public", "hr_internal", "interview_bank"):
+    if audience not in ("candidate_public", "hr_internal", "question_bank"):
         raise ValueError(f"invalid audience: {audience}")
     if mode not in MODES:
         raise ValueError(f"unknown retrieval mode: {mode}")
 
     emb = embedder or get_embedding_provider()
+    if audience == "question_bank" and not job_id:
+        raise ValueError("question bank requires job scope")
     expanded, groups = analyze_query(query)
     q_vec = emb.embed_query(expanded)
+    original = set(stems(query, ascii_only=True))
 
     base_stmt = (
         select(
@@ -87,6 +90,7 @@ def retrieve_scoped(
             KnowledgeChunk.audience == audience,
             KnowledgeDocument.audience == audience,
             KnowledgeDocument.lifecycle == "published",
+            KnowledgeChunk.embedding_model == emb.model_id,
         )
     )
     if doc_types:
@@ -94,10 +98,11 @@ def retrieve_scoped(
     if job_id:
         base_stmt = base_stmt.where(KnowledgeChunk.job_id == job_id)
 
-    vec_rows = db.execute(base_stmt.order_by(KnowledgeChunk.embedding.cosine_distance(q_vec).asc()).limit(TOP_VECTOR)).all()
+    vec_rows = db.execute(base_stmt.order_by(KnowledgeChunk.embedding.cosine_distance(q_vec).asc(), KnowledgeChunk.section, KnowledgeChunk.content).limit(TOP_VECTOR)).all()
 
     # PostgreSQL 'simple' FTS query over expanded terms (top 10)
     q_terms = list(dict.fromkeys(s for g in groups for s in sorted(g)))
+    q_terms.extend(word for word in expanded.lower().split() if len(word) > 3)
     clean_terms = [t.replace("'", "") for t in q_terms if t.isalnum()]
     lex_rows = []
     if clean_terms and mode != "vector":
@@ -109,6 +114,7 @@ def retrieve_scoped(
                 KnowledgeChunk.audience == audience,
                 KnowledgeDocument.audience == audience,
                 KnowledgeDocument.lifecycle == "published",
+                KnowledgeChunk.embedding_model == emb.model_id,
                 KnowledgeChunk.content_tsv.op("@@")(tsq),
             )
         )
@@ -116,27 +122,29 @@ def retrieve_scoped(
             lex_stmt = lex_stmt.where(KnowledgeChunk.doc_type.in_(sorted(doc_types)))
         if job_id:
             lex_stmt = lex_stmt.where(KnowledgeChunk.job_id == job_id)
-        lex_rows = db.execute(lex_stmt.order_by(func.ts_rank_cd(KnowledgeChunk.content_tsv, tsq).desc()).limit(TOP_LEXICAL)).all()
+        lex_rows = db.execute(lex_stmt.order_by(func.ts_rank_cd(KnowledgeChunk.content_tsv, tsq).desc(), KnowledgeChunk.section, KnowledgeChunk.content).limit(TOP_LEXICAL)).all()
 
-    # Fetch any lexical-only chunks missed by vector top-10
-    chunks_by_id: dict[uuid.UUID, tuple[KnowledgeChunk, int, float]] = {
-        row[0].id: (row[0], int(row[1]), float(row[2] or 0.0)) for row in vec_rows
-    }
+    # Simple FTS cannot equate inflections. Supplement it with stem coverage over
+    # the small, authorized corpus, including row labels and leaf headings.
+    if mode == "hybrid_filter_rerank":
+        candidates = db.execute(base_stmt.with_only_columns(
+            KnowledgeChunk.id, KnowledgeChunk.section, KnowledgeChunk.content
+        )).all()
+
+        def lexical_score(row):
+            title = set(stems(row.section.split(" > ")[-1], ascii_only=True))
+            body = set(stems(row.content, ascii_only=True))
+            return len(title & original) + sum(2 * bool(g & title) + bool(g & body) for g in groups)
+
+        ranked = sorted(candidates, key=lambda row: (-lexical_score(row), row.section, row.content))
+        lex_rows = [*lex_rows, *ranked[:TOP_LEXICAL]]
+
+    # Reuse all scope and model predicates when adding lexical-only candidates.
+    chunks_by_id = {row[0].id: (row[0], int(row[1]), float(row[2] or 0.0)) for row in vec_rows}
     missing_ids = [r[0] for r in lex_rows if r[0] not in chunks_by_id]
     if missing_ids:
-        extra_rows = db.execute(
-            select(KnowledgeChunk, KnowledgeDocument.version, (1.0 - KnowledgeChunk.embedding.cosine_distance(q_vec)))
-            .join(KnowledgeDocument, KnowledgeDocument.id == KnowledgeChunk.document_id)
-            .where(
-                KnowledgeChunk.id.in_(missing_ids),
-                KnowledgeChunk.audience == audience,
-                KnowledgeDocument.audience == audience,
-                KnowledgeDocument.lifecycle == "published",
-            )
-        ).all()
-        for row in extra_rows:
-            chunks_by_id[row[0].id] = (row[0], int(row[1]), float(row[2] or 0.0))
-
+        for chunk, version, cosine in db.execute(base_stmt.where(KnowledgeChunk.id.in_(missing_ids))):
+            chunks_by_id[chunk.id] = (chunk, int(version), float(cosine or 0.0))
     if not chunks_by_id:
         return []
 
@@ -148,6 +156,8 @@ def retrieve_scoped(
     lex_rank_map: dict[uuid.UUID, int] = {}
     for rank, row in enumerate(lex_rows):
         cid = row[0]
+        if cid in lex_rank_map:
+            continue
         lex_rank_map[cid] = rank + 1
         rrf[cid] = rrf.get(cid, 0.0) + 1.0 / (RRF_K + rank + 1)
 
@@ -161,7 +171,7 @@ def retrieve_scoped(
 
     for chunk, _, _ in chunk_items:
         cs = set(stems(f"{chunk.section} {chunk.content}", ascii_only=True))
-        ss = set(stems(chunk.section, ascii_only=True))
+        ss = set(stems(chunk.section.split(" > ")[-1], ascii_only=True))
         stems_map[chunk.id] = cs
         sec_stems_map[chunk.id] = ss
         for t in cs:
@@ -190,7 +200,19 @@ def retrieve_scoped(
         if mode == "vector":
             final = cos_sim
         elif mode == "hybrid_filter_rerank":
-            final = rrf.get(chunk.id, 0.0) + W_FLAT * cov + W_OWN * own_cov + W_TITLE * title_cov + W_DOC * doc_scores.get(chunk.doc_name, 0.0)
+            body = set(stems(chunk.content, ascii_only=True))
+            body_cov = _weighted_share(groups, body, idf_of)
+            table_bonus = 0.18 * body_cov if body_cov >= 0.5 and chunk.content.startswith("|") else 0
+            # Match specific leaf and parent headings without rewarding the document prefix.
+            headings = chunk.section.split(" > ")[2:]
+            heading_bonus = 0.0
+            for depth, heading in enumerate(reversed(headings)):
+                terms = {s for s in stems(heading, ascii_only=True) if not s.isdigit()}
+                if terms and all(any(t in group for group in groups) for t in terms):
+                    heading_bonus += 0.10 / (depth + 1)
+            # Prefer literal terms over broad alias matches when both are available.
+            literal = len(original & (body | ss)) / max(1, len(original))
+            final = 0.20 * literal + heading_bonus + table_bonus + 0.24 * body_cov + 0.18 * cos_sim + rrf.get(chunk.id, 0.0) + W_FLAT * cov + W_OWN * own_cov + W_TITLE * title_cov + W_DOC * doc_scores.get(chunk.doc_name, 0.0)
         else:
             final = rrf.get(chunk.id, 0.0)
         hits.append(
@@ -210,11 +232,11 @@ def retrieve_scoped(
                 stems=cs,
             )
         )
-    hits.sort(key=lambda h: (-h.score, h.chunk_id))
+    hits.sort(key=lambda h: (-h.score, h.section, h.content))
     return hits[:k]
 
 
-def collection_term_stats(db: Session, *, audience: str, doc_types: set[str] | None = None, job_id: str | None = None) -> tuple[set[str], dict[str, int]]:
+def collection_term_stats(db: Session, *, audience: str, doc_types: set[str] | None = None, job_id: str | None = None, model_id: str | None = None) -> tuple[set[str], dict[str, int]]:
     """Compute stem vocabulary and document frequency strictly within the caller's authorized audience."""
     stmt = (
         select(KnowledgeChunk.section, KnowledgeChunk.content)
@@ -229,6 +251,8 @@ def collection_term_stats(db: Session, *, audience: str, doc_types: set[str] | N
         stmt = stmt.where(KnowledgeChunk.doc_type.in_(sorted(doc_types)))
     if job_id:
         stmt = stmt.where(KnowledgeChunk.job_id == job_id)
+    if model_id:
+        stmt = stmt.where(KnowledgeChunk.embedding_model == model_id)
     rows = db.execute(stmt).all()
     df: dict[str, int] = {}
     vocab: set[str] = set()

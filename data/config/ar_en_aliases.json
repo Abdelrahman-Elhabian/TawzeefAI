@@ -217,6 +217,13 @@
     "الجديده": "new"
   },
   "en_aliases": {
+    "fly": "flight",
+    "mileage": "kilometre distance",
+    "temporarily": "temporary period",
+    "using": "use",
+    "declare": "declared declaration",
+    "pay": "paid",
+    "install": "installing",
     "required": "requirement",
     "requires": "requirement",
     "require": "requirement",

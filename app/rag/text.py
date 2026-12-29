@@ -59,7 +59,7 @@ def wants_number(question: str) -> bool:
 def apply_phrases(text: str) -> str:
     _, _, phrases = _load_aliases()
     for pattern, replacement in phrases:
-        text = pattern.sub(replacement, text)
+        text = pattern.sub(f" {replacement} ", text)
     return text
 
 

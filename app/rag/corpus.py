@@ -36,12 +36,17 @@ def chunk_markdown(text: str, *, doc_title: str, max_chars: int = MAX_CHUNK_CHAR
 
     def flush() -> None:
         if buffer:
-            joined = "\n".join(buffer).strip()
+            separator = "\n" if any(line.startswith(("|", "- ")) for line in buffer) else " "
+            joined = separator.join(line.strip() for line in buffer).strip()
             if joined:
                 blocks.append((current_path(), joined))
             buffer.clear()
 
+    editorial = False
     for line in text.splitlines():
+        editorial = line.startswith("> Fictional demo employer.") or (editorial and line.startswith(">"))
+        if editorial:
+            continue
         hm = re.match(r"^(#{1,4})\s+(.+?)\s*$", line)
         if hm:
             flush()
@@ -68,7 +73,8 @@ def chunk_markdown(text: str, *, doc_title: str, max_chars: int = MAX_CHUNK_CHAR
             candidate = f"{acc}\n{piece}".strip() if "|" in block else f"{acc} {piece}".strip()
             if acc and len(candidate) > max_chars:
                 chunks.append(RawChunk(section=section, content=acc))
-                acc = piece.strip()
+                header = block.splitlines()[:2]
+                acc = "\n".join([*header, piece.strip()]) if block.startswith("|") else piece.strip()
             else:
                 acc = candidate
         if acc:

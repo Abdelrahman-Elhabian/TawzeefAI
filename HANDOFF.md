@@ -2,19 +2,19 @@
 
 ## Two-minute summary
 
-Serialize booking and turn writes and deduplicate reports. Bind live tickets to sessions and fence superseded sockets. Fail on missing inference assets, cache local prompts and fence CV writes.
+Serialize booking and turn writes and deduplicate reports. Bind live tickets to sessions and fence superseded sockets. Fail on missing inference assets, cache local prompts and fence CV writes. Evaluate live policy retrieval and preserve scoped table evidence.
 
-3 passed in tests/test_providers.py and tests/test_worker_screening.py after allowing temp access. Explicit mock or hash selection only. Fake SDK exercised cache isolation and reuse. Real precache-tts failed with FileNotFoundError for Supertonic 3 ONNX. Use published bilingual prompts offline and serve only current prompt audio. Lock upload and mark uploading in same transaction as enqueue. Recheck status and version at parse, publication and failure to prevent resurrection. No parallel load or playback test. Alembic head and seed succeeded (12 policy, 6 public docs).
+PostgreSQL 16.16/vector 1.0.0, 2 RAG tests passed. See docs/POLICY_DIAGNOSIS.md. Baseline 63/97 and 77/88 after heading normalization. Revised 96/97 and 87/88, 26/26 refusals. Intermediate 87/80 had false answers, 94/86 fixed unsupported queries, 92/88 over-weighted headings. Prefer original terms, scoped stems and complete blocks, reject unknown concepts and unrestricted summaries. Align question_bank with DB and require job. Small corpus scan trades speed for inflection recall. No bank indexing. Historical audit IDs absent. Only 4 positive paraphrases specify facts.
 
 Open and next in order
 
-1. evaluation/policy_live.py run live scoring, app/rag/corpus.py chunk_markdown.
-2. app/config.py production validation and HR.
-3. requirements.txt Pillow and full checks.
+1. app/config.py validate_database_and_production and app/api/v1/health.py ready.
+2. app/api/v1/hr.py record_hr_decision.
+3. requirements.txt Pillow and checks.
 
 Next command after setup
 
-    Get-Content app/rag/corpus.py
+    Get-Content app/config.py
 
 Blocked or unverified — Real model assets, browser acceptance, least privilege, load and security review remain unverified.
 
@@ -32,11 +32,17 @@ PostgreSQL integration subset -k completed_interview passed (1 passed, 11 desele
 
 Files include both root status documents and app/api/v1/interviews.py app/api/v1/ws_live.py app/interview/service.py tests/test_postgres_integration.py
 
-### HEAD (git rev-parse --short HEAD) — Fail on missing inference assets, cache local prompts and fence CV writes
+### e27a3e7 — Fail on missing inference assets, cache local prompts and fence CV writes
 
 3 passed in tests/test_providers.py and tests/test_worker_screening.py after allowing temp access. Explicit mock or hash selection only. Fake SDK exercised cache isolation and reuse. Real precache-tts failed with FileNotFoundError for Supertonic 3 ONNX. Use published bilingual prompts offline and serve only current prompt audio. Lock upload and mark uploading in same transaction as enqueue. Recheck status and version at parse, publication and failure to prevent resurrection. No parallel load or playback test. Alembic head and seed succeeded (12 policy, 6 public docs).
 
 Files include both root status documents and app/agents/orchestrator.py app/ai/embeddings/provider.py app/ai/stt/provider.py app/ai/tts/provider.py app/api/v1/applications.py app/api/v1/interviews.py app/api/v1/ws_live.py app/worker/runner.py manage.py pyproject.toml requirements-ml.txt tests/test_worker_screening.py tests/test_providers.py ui/js/interview_voice.js
+
+### HEAD (git rev-parse --short HEAD) — Evaluate live policy retrieval and preserve scoped table evidence
+
+PostgreSQL 16.16/vector 1.0.0, 2 RAG tests passed. See docs/POLICY_DIAGNOSIS.md. Baseline 63/97 and 77/88 after heading normalization. Revised 96/97 and 87/88, 26/26 refusals. Intermediate 87/80 had false answers, 94/86 fixed unsupported queries, 92/88 over-weighted headings. Prefer original terms, scoped stems and complete blocks, reject unknown concepts and unrestricted summaries. Align question_bank with DB and require job. Small corpus scan trades speed for inflection recall. No bank indexing. Historical audit IDs absent. Only 4 positive paraphrases specify facts.
+
+Files include both root status documents and app/rag/answer.py app/rag/corpus.py app/rag/retrieve.py app/rag/text.py data/config/ar_en_aliases.json manage.py evaluation/policy_live.py tests/test_rag_postgres.py docs/POLICY_DIAGNOSIS.md
 
 ## Reproduce in PowerShell
 
@@ -79,4 +85,17 @@ gitleaks git --redact .
 The test fixture migrates test_release automatically. The separate release_eval schema is for seeding. Wait for pg_isready if createdb races startup. Docker stop taw-release discards these disposable databases. Database and Git writes require a shell with local access. Keep .env, .venv and the architecture DOCX untracked. Commands for pending features become available as steps land.
 
 After staging licensed assets in models/supertonic-3, run `python manage.py precache-tts`, set TTS_PROVIDER=supertonic3 for replay. The command does not fetch models.
+
+For JSON evidence run `python manage.py eval-policy | Set-Content -Encoding utf8 .venv\policy.json`. Check passed counts, not just exit status. To compare with old retrieval, from the root run the following after database setup. This replaces the synthetic index only. Restore it afterward.
+```powershell
+git archive -o .venv/base.zip e27a3e7
+Expand-Archive .venv/base.zip .venv/base
+Copy-Item evaluation/policy_live.py .venv/base/evaluation/
+Push-Location .venv/base
+python manage.py seed
+python -c "from evaluation.policy_live import run; run()" | Set-Content -Encoding utf8 ../baseline.json
+Pop-Location
+python manage.py seed
+python manage.py eval-policy
+```
 

@@ -104,3 +104,13 @@ In progress and next
 Exact next command after HANDOFF setup — Get-Content app/rag/corpus.py
 Changed — HANDOFF.md PROGRESS.md app/agents/orchestrator.py app/ai/embeddings/provider.py app/ai/stt/provider.py app/ai/tts/provider.py app/api/v1/applications.py app/api/v1/interviews.py app/api/v1/ws_live.py app/worker/runner.py manage.py pyproject.toml requirements-ml.txt tests/test_worker_screening.py tests/test_providers.py ui/js/interview_voice.js
 Blockers — Real model assets, browser acceptance, least privilege, load and security review remain unverified.
+
+## Evaluate live policy retrieval and preserve scoped table evidence
+Done — PostgreSQL 16.16/vector 1.0.0, 2 RAG tests passed. See docs/POLICY_DIAGNOSIS.md. Baseline 63/97 and 77/88 after heading normalization. Revised 96/97 and 87/88, 26/26 refusals. Intermediate 87/80 had false answers, 94/86 fixed unsupported queries, 92/88 over-weighted headings. Prefer original terms, scoped stems and complete blocks, reject unknown concepts and unrestricted summaries. Align question_bank with DB and require job. Small corpus scan trades speed for inflection recall. No bank indexing. Historical audit IDs absent. Only 4 positive paraphrases specify facts.
+In progress and next
+1. app/config.py validate_database_and_production and app/api/v1/health.py ready.
+2. app/api/v1/hr.py record_hr_decision.
+3. requirements.txt Pillow and checks.
+Exact next command after HANDOFF setup — Get-Content app/config.py
+Changed — HANDOFF.md PROGRESS.md app/rag/answer.py app/rag/corpus.py app/rag/retrieve.py app/rag/text.py data/config/ar_en_aliases.json manage.py evaluation/policy_live.py tests/test_rag_postgres.py docs/POLICY_DIAGNOSIS.md
+Blockers — Real model assets, browser acceptance, least privilege, load and security review remain unverified.
