@@ -745,17 +745,8 @@ def _cmd_eval_policy(_args: argparse.Namespace) -> int:
 
 
 def _cmd_eval_all(_args: argparse.Namespace) -> int:
-    eval_dir = PROJECT_ROOT / "evaluation"
-    scripts = sorted(p for p in eval_dir.glob("*.py") if p.name not in ("metrics.py", "reference_scorer.py"))
-    if not scripts:
-        print("No runnable benchmark scripts found in evaluation/ (only library modules present).")
-        return 0
-    for script in scripts:
-        print(f"Running {script.relative_to(PROJECT_ROOT)} ...")
-        rc = subprocess.call([sys.executable, str(script)], cwd=str(PROJECT_ROOT))
-        if rc != 0:
-            return rc
-    return 0
+    # Only the deterministic suite belongs here. Live retrieval needs a seeded database.
+    return subprocess.call([sys.executable, "-m", "evaluation.run"], cwd=str(PROJECT_ROOT))
 
 
 def _cmd_llm_check(_args: argparse.Namespace) -> int:

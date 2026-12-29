@@ -25,8 +25,8 @@ from app.db.models.interviews import (
     CandidateInquiry,
     Interview,
     InterviewEvidence,
-    InterviewSlot,
     InterviewReport,
+    InterviewSlot,
     InterviewTurn,
 )
 from app.db.models.jobs import JobSkill, QuestionBankItem

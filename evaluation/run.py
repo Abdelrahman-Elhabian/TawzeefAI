@@ -7,9 +7,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.domain.scoring_cv import score_candidate
 from app.ingest.mask import mask_pii
@@ -17,6 +16,7 @@ from app.schemas.contracts import Education, Experience, MaskedCV, MaskedEducati
 from evaluation.metrics import case_passes, hit_at_k, spearman
 from evaluation.reference_scorer import reference_score
 
+ROOT = Path(__file__).resolve().parents[1]
 EVALUATION_DATA = ROOT / "evaluation" / "data"
 
 

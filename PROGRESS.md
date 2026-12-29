@@ -124,3 +124,13 @@ In progress and next
 Exact next command after HANDOFF setup — python -m pip show Pillow
 Changed — HANDOFF.md PROGRESS.md app/ai/llm/provider.py app/api/v1/health.py app/api/v1/hr.py app/config.py tests/test_postgres_integration.py tests/test_release_config.py
 Blockers — Real model assets, browser acceptance, least privilege, load and security review remain unverified.
+
+## Pin Pillow 13 and keep fixture evaluation independent
+Done — Pillow 12.3.0 to 13.0.0 in .venv, pip check clean. Python 3.13.5 with PG16.16 and vector 1.0.0 passed 42 tests, no skips. Ruff, compileall and 13 Node 24.19.0 syntax checks passed. eval-all passed (16 ranking, 50 QA, 97 policy and 88 paraphrase fixtures, rubric Spearman 1.0, masked spread 0). eval-policy 96/97 and 87/88, citations 84/85 and 73/74, all facts 84/85 and 4/4, refusals 26/26. pip-audit exit 1, Pillow CVE-2026-137940 only. Gitleaks 8.30.1 scanned 27 commits through 2771ccd clean. Initial Ruff found nine issues, fixed import ordering and script path setup. eval-all auto-discovery ran policy_live.py outside package context, so explicitly launch evaluation.run. Sandbox pip could not reach index. Use native Node binary, bin wrapper failed module resolution.
+In progress and next
+1. ui/js/interview_voice.js connectSocket and typed fallback consent after switching from voice.
+2. Repeat full checks on final tree.
+3. See audit and hardware blockers below.
+Exact next command after HANDOFF setup — Get-Content ui/js/interview_voice.js
+Changed — HANDOFF.md PROGRESS.md requirements.txt pyproject.toml app/api/v1/applications.py app/db/migrations/versions/0002_question_bank_api_contract.py app/ingest/mask.py app/interview/service.py evaluation/run.py manage.py
+Blockers — Pillow CVE-2026-137940 has no listed fix in this audit. Real models, target hardware, browser journeys, concurrent stress, least privilege and restore tests remain unverified. No production release.

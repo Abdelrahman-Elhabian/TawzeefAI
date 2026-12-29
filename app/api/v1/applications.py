@@ -25,7 +25,7 @@ from app.domain.status_machine import can_transition
 from app.ingest.mask import mask_pii
 from app.ingest.rule_parser import parse_cv_rules
 from app.ingest.validate import read_limited_stream, validate_file
-from app.schemas.contracts import Education, Experience, FileValidationError, ParsedCV
+from app.schemas.contracts import Education, Experience, FileValidationError
 from app.security.audit import log_event
 from app.security.idempotency import (
     IdempotencyConflict,

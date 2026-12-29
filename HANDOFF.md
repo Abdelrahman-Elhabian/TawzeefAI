@@ -2,21 +2,21 @@
 
 ## Two-minute summary
 
-Serialize booking and turn writes and deduplicate reports. Bind live tickets to sessions and fence superseded sockets. Fail on missing inference assets, cache local prompts and fence CV writes. Evaluate live policy retrieval and preserve scoped table evidence. Require local production services and a reviewed complete report.
+Serialize booking and turn writes and deduplicate reports. Bind live tickets to sessions and fence superseded sockets. Fail on missing inference assets, cache local prompts and fence CV writes. Evaluate live policy retrieval and preserve scoped table evidence. Require local production services and a reviewed complete report. Pin Pillow 13 and keep fixture evaluation independent.
 
-13 passed, 11 deselected with tests/test_release_config.py tests/test_postgres_integration.py -k 'production or ready or completed_interview or wrong_pg'. Enforce local mode, loopback /v1 without credentials or proxies, nonempty llama model, E5, local STT and strict vault decoding. Probe PG16 and vector, nonempty E5 files and local /models identity. File presence does not prove inference. Require latest completed attempt, current complete scored report and matching review version for accept/reject after booking. Preserve pre-interview screening, hold and clarification. Verified missing, incomplete, stale and synthetic complete report including zero score.
+Pillow 12.3.0 to 13.0.0 in .venv, pip check clean. Python 3.13.5 with PG16.16 and vector 1.0.0 passed 42 tests, no skips. Ruff, compileall and 13 Node 24.19.0 syntax checks passed. eval-all passed (16 ranking, 50 QA, 97 policy and 88 paraphrase fixtures, rubric Spearman 1.0, masked spread 0). eval-policy 96/97 and 87/88, citations 84/85 and 73/74, all facts 84/85 and 4/4, refusals 26/26. pip-audit exit 1, Pillow CVE-2026-137940 only. Gitleaks 8.30.1 scanned 27 commits through 2771ccd clean. Initial Ruff found nine issues, fixed import ordering and script path setup. eval-all auto-discovery ran policy_live.py outside package context, so explicitly launch evaluation.run. Sandbox pip could not reach index. Use native Node binary, bin wrapper failed module resolution.
 
 Open and next in order
 
-1. requirements.txt and pyproject.toml Pillow pins.
-2. evaluation/run.py import order and Ruff.
-3. Full reproduction checks below.
+1. ui/js/interview_voice.js connectSocket and typed fallback consent after switching from voice.
+2. Repeat full checks on final tree.
+3. See audit and hardware blockers below.
 
 Next command after setup
 
-    python -m pip show Pillow
+    Get-Content ui/js/interview_voice.js
 
-Blocked or unverified — Real model assets, browser acceptance, least privilege, load and security review remain unverified.
+Blocked or unverified — Pillow CVE-2026-137940 has no listed fix in this audit. Real models, target hardware, browser journeys, concurrent stress, least privilege and restore tests remain unverified. No production release.
 
 ## Decisions, verification and recovery
 
@@ -44,11 +44,17 @@ PostgreSQL 16.16/vector 1.0.0, 2 RAG tests passed. See docs/POLICY_DIAGNOSIS.md.
 
 Files include both root status documents and app/rag/answer.py app/rag/corpus.py app/rag/retrieve.py app/rag/text.py data/config/ar_en_aliases.json manage.py evaluation/policy_live.py tests/test_rag_postgres.py docs/POLICY_DIAGNOSIS.md
 
-### HEAD (git rev-parse --short HEAD) — Require local production services and a reviewed complete report
+### 2771ccd — Require local production services and a reviewed complete report
 
 13 passed, 11 deselected with tests/test_release_config.py tests/test_postgres_integration.py -k 'production or ready or completed_interview or wrong_pg'. Enforce local mode, loopback /v1 without credentials or proxies, nonempty llama model, E5, local STT and strict vault decoding. Probe PG16 and vector, nonempty E5 files and local /models identity. File presence does not prove inference. Require latest completed attempt, current complete scored report and matching review version for accept/reject after booking. Preserve pre-interview screening, hold and clarification. Verified missing, incomplete, stale and synthetic complete report including zero score.
 
 Files include both root status documents and app/ai/llm/provider.py app/api/v1/health.py app/api/v1/hr.py app/config.py tests/test_postgres_integration.py tests/test_release_config.py
+
+### HEAD (git rev-parse --short HEAD) — Pin Pillow 13 and keep fixture evaluation independent
+
+Pillow 12.3.0 to 13.0.0 in .venv, pip check clean. Python 3.13.5 with PG16.16 and vector 1.0.0 passed 42 tests, no skips. Ruff, compileall and 13 Node 24.19.0 syntax checks passed. eval-all passed (16 ranking, 50 QA, 97 policy and 88 paraphrase fixtures, rubric Spearman 1.0, masked spread 0). eval-policy 96/97 and 87/88, citations 84/85 and 73/74, all facts 84/85 and 4/4, refusals 26/26. pip-audit exit 1, Pillow CVE-2026-137940 only. Gitleaks 8.30.1 scanned 27 commits through 2771ccd clean. Initial Ruff found nine issues, fixed import ordering and script path setup. eval-all auto-discovery ran policy_live.py outside package context, so explicitly launch evaluation.run. Sandbox pip could not reach index. Use native Node binary, bin wrapper failed module resolution.
+
+Files include both root status documents and requirements.txt pyproject.toml app/api/v1/applications.py app/db/migrations/versions/0002_question_bank_api_contract.py app/ingest/mask.py app/interview/service.py evaluation/run.py manage.py
 
 ## Reproduce in PowerShell
 
@@ -78,14 +84,25 @@ $env:VAULT_MASTER_KEY=python -c "import os,base64;print(base64.b64encode(os.uran
 python -m alembic upgrade head
 python manage.py seed
 python -m pytest -o addopts= -q --tb=short -p no:cacheprovider tests/test_postgres_integration.py
-python -m pytest -o addopts= -q --tb=short -p no:cacheprovider 
+python -m pytest -o addopts= -q --tb=short -p no:cacheprovider
 python -m ruff check --no-cache .
 python -m compileall -q app tests evaluation manage.py
-Get-ChildItem ui -Recurse -Filter *.js | ForEach-Object { node --check $_.FullName }
+python -m pip install --target .venv\js-tools nodejs-wheel==24.19.0
+$node=".venv\js-tools\nodejs_wheel\node.exe"
+& $node --version
+Get-ChildItem ui -Recurse -Filter *.js | ForEach-Object { & $node --check $_.FullName; if ($LASTEXITCODE) {throw $_.Name}; $_.Name }
 python manage.py eval-all
 python manage.py eval-policy
 python -m pip_audit
-gitleaks git --redact .
+$ErrorActionPreference='Stop'
+$root="https://github.com/gitleaks/gitleaks/releases/download/v8.30.1"
+$name="gitleaks_8.30.1_windows_x64.zip"
+Invoke-WebRequest "$root/$name" -UseBasicParsing -OutFile .venv\leaks.zip
+Invoke-WebRequest "$root/gitleaks_8.30.1_checksums.txt" -UseBasicParsing -OutFile .venv\checksums.txt
+$hash=(Get-FileHash .venv\leaks.zip).Hash
+if (!(Select-String -Path .venv\checksums.txt -SimpleMatch "$hash  $name")) {throw "Checksum mismatch"}
+Expand-Archive .venv\leaks.zip .venv\leaks
+.venv\leaks\gitleaks.exe git --redact .
 ```
 
 The test fixture migrates test_release automatically. The separate release_eval schema is for seeding. Wait for pg_isready if createdb races startup. Docker stop taw-release discards these disposable databases. Database and Git writes require a shell with local access. Keep .env, .venv and the architecture DOCX untracked. Commands for pending features become available as steps land.
@@ -104,4 +121,3 @@ Pop-Location
 python manage.py seed
 python manage.py eval-policy
 ```
-

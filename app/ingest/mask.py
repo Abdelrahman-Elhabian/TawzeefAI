@@ -13,7 +13,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from app.schemas.contracts import MaskedCV, MaskedEducation, Experience, ParsedCV
+from app.schemas.contracts import Experience, MaskedCV, MaskedEducation, ParsedCV
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 GAZETTEERS_PATH = PROJECT_ROOT / "data" / "config" / "eg_gazetteers.json"
