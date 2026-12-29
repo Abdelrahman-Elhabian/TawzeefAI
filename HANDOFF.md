@@ -2,29 +2,35 @@
 
 ## Two-minute summary
 
-Serialize booking and turn writes and deduplicate reports.
+Serialize booking and turn writes and deduplicate reports. Bind live tickets to sessions and fence superseded sockets.
 
-12 integration tests passed on PG 16.16. Use signed-safe 31 bits, application lock for duplicate attempts, strict [start,end) and latest consent, exact next sequence and latest revision. Allow completed edits until application leaves interviewed. Queue revisions and reuse current report under lock. Save response and turn together. Removed eager runner import to break service cycle. Docker is per-user, use docker desktop start. pg8000 was absent, use repo psycopg and disable inaccessible pytest cache.
+PostgreSQL integration subset -k completed_interview passed (1 passed, 11 deselected). Validate cookie and owner per frame, rotate generation per ticket to distinguish same-browser replacements, lock disconnect, check expiry, sequence and stored cloud consent. Tested helper replay, wrong session and stale generation, no real socket/browser run.
 
 Open and next in order
 
-1. Bind app/api/v1/ws_live.py interview_live_ws to session and fence disconnect.
-2. Fix app/ai/stt/provider.py get_stt_provider and embedding selection, TTS and screening.
-3. Implement evaluation/policy_live.py, then config and dependency checks.
+1. app/ai/stt/provider.py get_stt_provider and embeddings, SDK and worker guards.
+2. evaluation/policy_live.py live evaluation and ranking.
+3. app/config.py production validation, HR and dependencies.
 
 Next command after setup
 
-    Get-Content app/api/v1/ws_live.py
+    Get-Content app/ai/tts/provider.py
 
 Blocked or unverified — Real model assets, browser acceptance, least privilege, load and security review remain unverified.
 
 ## Decisions, verification and recovery
 
-### HEAD (git rev-parse --short HEAD) — Serialize booking and turn writes and deduplicate reports
+### c7a55c3 — Serialize booking and turn writes and deduplicate reports
 
 12 integration tests passed on PG 16.16. Use signed-safe 31 bits, application lock for duplicate attempts, strict [start,end) and latest consent, exact next sequence and latest revision. Allow completed edits until application leaves interviewed. Queue revisions and reuse current report under lock. Save response and turn together. Removed eager runner import to break service cycle. Docker is per-user, use docker desktop start. pg8000 was absent, use repo psycopg and disable inaccessible pytest cache.
 
 Files include both root status documents and app/scheduling/slots.py app/api/v1/interviews.py app/interview/service.py app/worker/__init__.py ui/js/interview_voice.js tests/test_postgres_integration.py
+
+### HEAD (git rev-parse --short HEAD) — Bind live tickets to sessions and fence superseded sockets
+
+PostgreSQL integration subset -k completed_interview passed (1 passed, 11 deselected). Validate cookie and owner per frame, rotate generation per ticket to distinguish same-browser replacements, lock disconnect, check expiry, sequence and stored cloud consent. Tested helper replay, wrong session and stale generation, no real socket/browser run.
+
+Files include both root status documents and app/api/v1/interviews.py app/api/v1/ws_live.py app/interview/service.py tests/test_postgres_integration.py
 
 ## Reproduce in PowerShell
 

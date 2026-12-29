@@ -243,7 +243,6 @@ def test_asvs5_three_pilot_job_candidate_flows_and_job_bank_activation(postgres_
 def test_completed_interview_enqueues_report_build(postgres_session):
     from app.db.models.applications import Application
     from app.db.models.identity import User
-    from app.db.models.interviews import Interview
     from app.db.models.jobs import QuestionBankItem
     from app.db.models.ops import JobQueueItem
     from app.interview.service import confirm_candidate_turn
@@ -307,6 +306,24 @@ def test_completed_interview_enqueues_report_build(postgres_session):
                                        consent_type="interview_text", granted=True))
     postgres_session.flush()
     acquire_seat_and_start(postgres_session, interview, owner_label="test")
+    from app.api.v1.ws_live import _disconnect, _live_access
+    from app.interview.tickets import consume_ws_ticket, issue_ws_ticket
+    from app.security.sessions import create_session
+
+    session = create_session(postgres_session, candidate)
+    other = create_session(postgres_session, candidate)
+    generation = interview.seat_generation
+    raw = issue_ws_ticket(postgres_session, interview_id=interview.id, user_id=candidate.id,
+                          session_id=session.record.id, seat_generation=generation)
+    ticket = consume_ws_ticket(postgres_session, raw, interview.id)
+    assert not consume_ws_ticket(postgres_session, raw, interview.id)
+    assert not _live_access(postgres_session, other.raw_session_token, ticket, {"type": "auth"})
+    assert _live_access(postgres_session, session.raw_session_token, ticket, {"type": "auth"})
+    acquire_seat_and_start(postgres_session, interview, owner_label="new")
+    _disconnect(postgres_session, interview.id, generation)
+    assert interview.status == "in_progress"
+    assert not _live_access(postgres_session, session.raw_session_token, ticket, {"type": "auth"})
+
     for status, seq in [("paused", 1), ("in_progress", 2)]:
         interview.status = status
         with pytest.raises(RuntimeError):

@@ -84,3 +84,13 @@ In progress and next
 Exact next command after HANDOFF setup — Get-Content app/api/v1/ws_live.py
 Changed — HANDOFF.md PROGRESS.md app/scheduling/slots.py app/api/v1/interviews.py app/interview/service.py app/worker/__init__.py ui/js/interview_voice.js tests/test_postgres_integration.py
 Blockers — Real model assets, browser acceptance, least privilege, load and security review remain unverified.
+
+## Bind live tickets to sessions and fence superseded sockets
+Done — PostgreSQL integration subset -k completed_interview passed (1 passed, 11 deselected). Validate cookie and owner per frame, rotate generation per ticket to distinguish same-browser replacements, lock disconnect, check expiry, sequence and stored cloud consent. Tested helper replay, wrong session and stale generation, no real socket/browser run.
+In progress and next
+1. app/ai/stt/provider.py get_stt_provider and embeddings, SDK and worker guards.
+2. evaluation/policy_live.py live evaluation and ranking.
+3. app/config.py production validation, HR and dependencies.
+Exact next command after HANDOFF setup — Get-Content app/ai/tts/provider.py
+Changed — HANDOFF.md PROGRESS.md app/api/v1/interviews.py app/api/v1/ws_live.py app/interview/service.py tests/test_postgres_integration.py
+Blockers — Real model assets, browser acceptance, least privilege, load and security review remain unverified.

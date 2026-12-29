@@ -125,7 +125,8 @@ def acquire_seat_and_start(
 
 def renew_seat_heartbeat(db: Session, interview_id: uuid.UUID, seat_generation: int, lease_seconds: int = 60) -> bool:
     interview = db.scalar(select(Interview).where(Interview.id == interview_id).with_for_update())
-    if interview is None or interview.seat_generation != seat_generation:
+    if (interview is None or interview.seat_generation != seat_generation or interview.status != "in_progress"
+            or not interview.seat_expires_at or interview.seat_expires_at <= datetime.now(UTC)):
         return False
     now = datetime.now(UTC)
     interview.seat_heartbeat_at = now

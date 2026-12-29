@@ -18,18 +18,24 @@ import json
 import time
 import uuid
 from collections import deque
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
 
 from app.ai.stt.provider import get_stt_provider, wipe_pcm_buffer
-from app.db.models.applications import Application
+from app.config import get_settings
 from app.db.models.identity import User
 from app.db.models.interviews import Interview
 from app.db.models.jobs import JobSkill
 from app.db.session import SessionLocal
 from app.domain.status_machine import can_transition_interview
-from app.interview.service import answer_candidate_side_question, renew_seat_heartbeat
+from app.interview.service import (
+    answer_candidate_side_question,
+    has_consent,
+    renew_seat_heartbeat,
+    validate_appointment,
+)
 from app.interview.tickets import consume_ws_ticket
 from app.interview.vad import (
     SAMPLE_RATE,
@@ -39,6 +45,7 @@ from app.interview.vad import (
     split_overlapping_windows,
 )
 from app.security.idempotency import check_origin_allowed
+from app.security.sessions import validate_session
 
 router = APIRouter(tags=["interviews_ws"])
 
@@ -147,6 +154,35 @@ def _parse_bounded_json(raw_text: str) -> tuple[dict | None, str | None]:
     return parsed, None
 
 
+def _live_access(db, cookie, ticket, frame):
+    auth = validate_session(db, cookie)
+    if not auth or auth[0].id != ticket.session_id or auth[1].id != ticket.user_id or auth[1].role != "candidate":
+        return None
+    interview = db.get(Interview, ticket.interview_id, with_for_update=True, populate_existing=True)
+    if (not interview or interview.status != "in_progress" or interview.seat_generation != ticket.seat_generation
+            or not interview.seat_expires_at or interview.seat_expires_at <= datetime.now(UTC)
+            or frame.get("turn_seq", interview.active_turn_seq + 1) != interview.active_turn_seq + 1):
+        return None
+    kind = {"audio_chunk": "voice", "end_speech": "voice", "text_draft": "text"}.get(frame["type"], interview.mode)
+    try:
+        app = validate_appointment(db, interview, kind)
+    except RuntimeError:
+        return None
+    if app.candidate_id != ticket.user_id:
+        return None
+    return interview, app
+
+
+def _disconnect(db, interview_id, generation):
+    interview = db.get(Interview, interview_id, with_for_update=True, populate_existing=True)
+    if interview and interview.seat_generation == generation and interview.status == "in_progress":
+        ok, _ = can_transition_interview(interview.status, "disconnected", "system")
+        if ok:
+            interview.status = "disconnected"
+            interview.version += 1
+            db.commit()
+
+
 @router.websocket("/v1/interviews/{interview_id}/live")
 async def interview_live_ws(websocket: WebSocket, interview_id: uuid.UUID) -> None:
     # Reject query-string tickets/tokens before accepting so secrets never appear in logs.
@@ -169,6 +205,9 @@ async def interview_live_ws(websocket: WebSocket, interview_id: uuid.UUID) -> No
     seat_generation = 0
     glossary_terms: list[str] = []
     authenticated = False
+    cookie = websocket.cookies.get(get_settings().cookie_name, "")
+    next_chunk = 0
+    audio_turn = None
 
     try:
         # Step 1: First-message single-use ticket authentication.
@@ -192,16 +231,16 @@ async def interview_live_ws(websocket: WebSocket, interview_id: uuid.UUID) -> No
                 await websocket.send_json({"type": "error", "code": "invalid_or_consumed_ticket"})
                 await websocket.close(code=1008, reason="invalid_ticket")
                 return
-            interview = db.get(Interview, interview_id)
-            if interview is None or interview.status in ("completed", "cancelled", "withdrawn"):
+            access = _live_access(db, cookie, ticket, auth_frame)
+            if not access:
                 db.rollback()
                 await websocket.send_json({"type": "error", "code": "interview_not_joinable"})
                 await websocket.close(code=1008, reason="not_joinable")
                 return
+            interview, app = access
             user_id = ticket.user_id
             seat_generation = ticket.seat_generation
             lang_hint = auth_frame.get("lang") or interview.preferred_lang or "mixed"
-            app = db.get(Application, interview.application_id)
             if app is not None:
                 glossary_terms = list(
                     db.scalars(select(JobSkill.label_en).where(JobSkill.job_id == app.job_id)).all()
@@ -237,6 +276,28 @@ async def interview_live_ws(websocket: WebSocket, interview_id: uuid.UUID) -> No
             if ftype == "auth":
                 await websocket.send_json({"type": "error", "code": "already_authenticated"})
                 continue
+
+            with SessionLocal() as db:
+                access = _live_access(db, cookie, ticket, frame)
+                if not access:
+                    await websocket.close(code=1008, reason="authorization_or_turn_expired")
+                    return
+                cloud_consent = ftype == "end_speech" and has_consent(db, access[1], "cloud_whisper")
+                db.commit()
+
+            if ftype in ("audio_chunk", "end_speech"):
+                if audio_turn is not None and frame["turn_seq"] != audio_turn:
+                    await websocket.close(code=1008, reason="stale_audio")
+                    return
+                if ftype == "audio_chunk":
+                    if frame["chunk_seq"] != next_chunk:
+                        await websocket.close(code=1008, reason="invalid_chunk_sequence")
+                        return
+                    audio_turn = frame["turn_seq"]
+                    next_chunk += 1
+            if ftype in ("end_speech", "cancel_audio", "barge_in"):
+                next_chunk = 0
+                audio_turn = None
 
             if ftype == "heartbeat":
                 if frame["seat_generation"] != seat_generation:
@@ -286,7 +347,6 @@ async def interview_live_ws(websocket: WebSocket, interview_id: uuid.UUID) -> No
             if ftype == "end_speech":
                 turn_seq = frame["turn_seq"]
                 turn_lang = frame.get("lang") or lang_hint
-                cloud_consent = bool(frame.get("cloud_whisper_consent", False))
                 stt = get_stt_provider()
                 segments: list[str] = []
                 flags: set[str] = set()
@@ -366,7 +426,8 @@ async def interview_live_ws(websocket: WebSocket, interview_id: uuid.UUID) -> No
                     await websocket.send_json({"type": "error", "code": "unauthenticated"})
                     continue
                 with SessionLocal() as db:
-                    interview = db.get(Interview, interview_id)
+                    access = _live_access(db, cookie, ticket, frame)
+                    interview = access[0] if access else None
                     actor = db.get(User, user_id)
                     if interview is None or actor is None:
                         await websocket.send_json({"type": "error", "code": "interview_not_found"})
@@ -392,13 +453,7 @@ async def interview_live_ws(websocket: WebSocket, interview_id: uuid.UUID) -> No
     except WebSocketDisconnect:
         if authenticated:
             with SessionLocal() as db:
-                interview = db.get(Interview, interview_id)
-                if interview is not None and interview.status == "in_progress":
-                    ok, _ = can_transition_interview(interview.status, "disconnected", "system")
-                    if ok:
-                        interview.status = "disconnected"
-                        interview.version += 1
-                        db.commit()
+                _disconnect(db, interview_id, seat_generation)
     finally:
         # Unconditional wipe: raw audio NEVER survives connection teardown.
         wipe_pcm_buffer(pcm_buffer)

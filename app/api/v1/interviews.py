@@ -389,10 +389,13 @@ def create_ws_ticket(
     db: Annotated[Session, Depends(get_db)],
 ):
     interview, _ = _load_accessible_interview(interview_id, ctx, db)
-    if interview.status in ("completed", "cancelled", "withdrawn"):
+    if interview.status != "in_progress":
         raise HTTPException(status_code=409, detail="interview_not_joinable")
-    if interview.seat_generation < 1:
+    try:
+        # Each replacement socket owns a distinct generation, even in the same browser.
         acquire_seat_and_start(db, interview, owner_label=f"ws_ticket:{ctx.session.id}")
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     raw_ticket = issue_ws_ticket(
         db,
         interview_id=interview.id,
